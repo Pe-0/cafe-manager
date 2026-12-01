@@ -53,9 +53,36 @@ def add_user(c, username, name, role, pw):
 def log(c, user, action, detail=""):
     c.execute("INSERT INTO logs(ts,user,action,detail) VALUES(?,?,?,?)", (now(), user, action, detail))
 
+# Schema migrations: append new steps at the end, never edit old ones. The database stores its version in PRAGMA user_version.
+MIGRATIONS = [
+    # 1 -> 2: indexes for reports on bigger databases
+    """CREATE INDEX IF NOT EXISTS ix_sales_ts ON sales(ts);
+       CREATE INDEX IF NOT EXISTS ix_sale_items_sale ON sale_items(sale_id);
+       CREATE INDEX IF NOT EXISTS ix_moves_ing ON stock_moves(ingredient_id, ts);
+       CREATE INDEX IF NOT EXISTS ix_logs_ts ON logs(ts);
+       CREATE INDEX IF NOT EXISTS ix_expenses_ts ON expenses(ts);""",
+]
+
+def migrate(c):
+    ver = c.execute("PRAGMA user_version").fetchone()[0]
+    if ver == 0:
+        ver = 1  # base schema (created above)
+    target = 1 + len(MIGRATIONS)
+    if ver < target and os.path.exists(DB_PATH) and os.path.getsize(DB_PATH) > 0:
+        try:
+            shutil.copyfile(DB_PATH, os.path.join(data_dir(), "cafe-before-v%d.bak" % target))
+        except OSError:
+            pass
+    for v in range(ver, target):
+        c.executescript(MIGRATIONS[v - 1])
+        c.execute("PRAGMA user_version=%d" % (v + 1))
+    if ver == target:
+        c.execute("PRAGMA user_version=%d" % target)
+
 def init_db():
     with LOCK, conn() as c:
         c.executescript(SCHEMA)
+        migrate(c)
         if not c.execute("SELECT 1 FROM users").fetchone():
             add_user(c, "admin", "Manager", "admin", "admin123")
             add_user(c, "cashier", "Cashier", "cashier", "cashier123")
