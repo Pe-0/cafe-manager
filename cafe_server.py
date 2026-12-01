@@ -1,7 +1,7 @@
 """Cafe Manager: local POS + stock + admin system. Python standard library only.
 Run: python cafe_server.py   (or the built CafeManager.exe). Opens http://127.0.0.1:8080
 """
-import hashlib, json, os, secrets, sqlite3, sys, threading, time, webbrowser, csv, io, shutil
+import cafe_sync, hashlib, json, os, secrets, sqlite3, sys, threading, time, webbrowser, csv, io, shutil
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -11,7 +11,7 @@ def resource_dir():
 
 def data_dir():
     base = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
-    d = os.path.join(base, "data")
+    d = os.environ.get("CAFE_DATA") or os.path.join(base, "data")
     os.makedirs(d, exist_ok=True)
     return d
 
@@ -117,7 +117,7 @@ def num(x, default=0.0):
         return default
 
 def settings(c):
-    return {r["k"]: r["v"] for r in c.execute("SELECT * FROM settings")}
+    return {r["k"]: r["v"] for r in c.execute("SELECT * FROM settings WHERE substr(k,1,5)<>'sync_'")}
 
 def product_cost(c, pid):
     r = c.execute("SELECT SUM(r.qty*i.cost) v FROM recipe r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?", (pid,)).fetchone()
@@ -422,6 +422,28 @@ def api_settings(c, u, d):
         st = settings(c)
     return st
 
+def api_sync_status(c, u, d):
+    need_admin(u)
+    cfg = cafe_sync._cfg(c)
+    lb = c.execute("SELECT v FROM settings WHERE k='sync_last_backup'").fetchone()
+    st = dict(cafe_sync.STATUS)
+    st.update(url=cfg["url"], email=cfg["email"], has_pw=bool(cfg["pw"]), on=cfg["on"])
+    if lb: st["last_backup"] = datetime.fromtimestamp(float(lb[0])).strftime("%Y-%m-%d %H:%M:%S")
+    return st
+
+def api_sync_save(c, u, d):
+    need_admin(u)
+    for k, col in (("url", "sync_url"), ("key", "sync_key"), ("email", "sync_email"), ("password", "sync_pw")):
+        if d.get(k):
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (col, str(d[k]).strip()))
+    if "on" in d:
+        c.execute("INSERT OR REPLACE INTO settings VALUES('sync_on',?)", ("1" if d["on"] else "0",))
+    if d.get("full"):
+        c.execute("DELETE FROM settings WHERE k='sync_last_backup'")
+    log(c, u["username"], "sync_settings", "changed")
+    cafe_sync.poke()
+    return {}
+
 def need_admin(u):
     if u["role"] != "admin":
         raise Err("forbidden")
@@ -554,6 +576,8 @@ def main():
             continue
     if not srv:
         print("No free port"); return
+    if "--no-sync" not in sys.argv:
+        cafe_sync.start(conn, LOCK)
     url = "http://127.0.0.1:%d" % srv.server_address[1]
     print("Cafe Manager running at", url, "(close this window to stop)")
     if "--no-browser" not in sys.argv:
