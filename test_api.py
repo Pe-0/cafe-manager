@@ -1,4 +1,5 @@
 import json, os, subprocess, sys, time, urllib.request, http.cookiejar, tempfile
+os.environ["CAFE_DATA"]=__import__("tempfile").mkdtemp()
 os.environ["CAFE_PORT"]="8111"
 p=subprocess.Popen([sys.executable,"cafe_server.py","--no-browser"]); time.sleep(1.5)
 def client():
