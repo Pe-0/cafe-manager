@@ -85,8 +85,8 @@ async function boot(){try{S.cfg=await api("settings_public");}catch(e){}
  try{S.user=await api("me")}catch(e){S.user=null}
  if(!localStorage.lang&&S.cfg.lang)S.lang=S.cfg.lang; setLang(S.lang)}
 function render(){S.gen=(S.gen||0)+1;document.title=S.cfg.cafe_name||"Cafe";
- if(!S.user){$("#app").innerHTML=`<div class="card login"><h2>${E(S.cfg.cafe_name)}</h2><label>${t("user")}</label><input id="lu" autofocus style="width:100%"><label>${t("pass")}</label><input id="lp" type="password" style="width:100%"><p class="err" id="le"></p><button class="btn" style="width:100%" id="lb">${t("enter")}</button><p><button class="hb" style="background:#eadfce;color:#000" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"English":"عربي"}</button></p></div>`;
-  const go=async()=>{try{S.user=await api("login",{username:$("#lu").value,password:$("#lp").value});S.defpw=["admin123","cashier123"].includes($("#lp").value);S.tab=S.user.role==="admin"?"dash":"pos";S.cart=[];render()}catch(e){$("#le").textContent=t(e.message)}};
+ if(!S.user){$("#app").innerHTML=`<div class="card login"><h2>${E(S.cfg.cafe_name)}</h2><label>${t("user")}</label><input id="lu" autofocus dir="ltr" autocomplete="username" autocapitalize="off" style="width:100%"><label>${t("pass")}</label><input id="lp" type="password" dir="ltr" autocomplete="current-password" style="width:100%"><p class="err" id="le"></p><button class="btn" style="width:100%" id="lb">${t("enter")}</button><p><button class="hb" style="background:#eadfce;color:#000" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"English":"عربي"}</button></p></div>`;
+  const go=async()=>{try{S.user=await api("login",{username:$("#lu").value.trim(),password:$("#lp").value});S.defpw=["admin123","cashier123"].includes($("#lp").value);S.tab=S.user.role==="admin"?"dash":"pos";S.cart=[];render()}catch(e){$("#le").textContent=t(e.message)}};
   $("#lb").onclick=go;$("#lp").onkeydown=e=>e.key==="Enter"&&go();return}
  const adm=S.user.role==="admin";
  const tabs=(adm?["dash"]:[]).concat(["pos","stock"],adm?["products","sales","expenses","staff","log"]:["sales"],["settings"]);
