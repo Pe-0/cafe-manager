@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cafe Manager</title>
+<style>
+:root{--bg:#f6f1ea;--card:#fff;--ink:#2b2118;--mut:#7a6a5b;--acc:#0f5c55;--acc2:#e0643f;--line:#e6ddd0;--bad:#c0392b;--ok:#1e8a4c}
+*{box-sizing:border-box}body{margin:0;font-family:Segoe UI,Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+button,input,select,textarea{font:inherit}
+header{background:var(--acc);color:#fff;display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;margin-inline-end:auto}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:transparent;color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button.on{background:#fff;color:var(--acc);font-weight:600}
+.hb{background:#ffffff22;color:#fff;border:0;border-radius:8px;padding:6px 10px;cursor:pointer}
+main{padding:14px;max-width:1300px;margin:auto}body{overflow-x:hidden}.pos>*,.grid>*{min-width:0}.card{overflow-x:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.grid{display:grid;gap:12px}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.kpi .v{font-size:24px;font-weight:700}.kpi .l{color:var(--mut);font-size:13px}
+.pos{display:grid;grid-template-columns:1fr 360px;gap:14px}@media(max-width:850px){.pos{grid-template-columns:1fr}}
+.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.prod{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;text-align:center;min-height:84px}
+.prod:hover{border-color:var(--acc)}.prod b{display:block}.prod small{color:var(--mut)}
+.prod.out{opacity:.45}
+table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start}th{color:var(--mut);font-weight:600;font-size:13px}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer}.btn.sec{background:#eadfce;color:var(--ink)}.btn.bad{background:var(--bad)}.btn.big{width:100%;padding:14px;font-size:17px;background:var(--acc2)}
+.btn.sm{padding:3px 9px;font-size:13px}
+input,select{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;max-width:100%}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eadfce}.tag.bad{background:#f6d5d0;color:var(--bad)}.tag.ok{background:#d3efdf;color:var(--ok)}
+.modal{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:20;padding:10px}
+.modal>div{background:#fff;border-radius:14px;padding:18px;max-width:640px;width:100%;max-height:92vh;overflow:auto}
+.login{max-width:340px;margin:12vh auto}.err{color:var(--bad);min-height:20px}
+.pos-cart td input{width:54px}.tot{font-size:22px;font-weight:700}
+.bar{height:10px;background:var(--acc);border-radius:5px;min-width:2px}
+.mut{color:var(--mut)}.neg{color:var(--bad)}.pos-v{color:var(--ok)}
+@media print{header,.noprint{display:none}}
+</style></head><body><div id="app"></div>
+<script>
+const TX={
+ar:{app:"نظام إدارة الكافيه",login:"تسجيل الدخول",user:"اسم المستخدم",pass:"كلمة المرور",enter:"دخول",bad_login:"بيانات الدخول غير صحيحة",too_many:"محاولات كثيرة، انتظر دقيقة",
+pos:"الكاشير",dash:"لوحة المدير",products:"المنتجات والوصفات",stock:"المخزن",sales:"المبيعات",expenses:"المصروفات",staff:"الموظفين",log:"سجل النشاط",settings:"الإعدادات",out:"خروج",
+cart:"الفاتورة",empty_cart:"الفاتورة فاضية",total:"الإجمالي",subtotal:"المجموع",discount:"خصم",tax:"ضريبة",cash:"كاش",card:"كارت",wallet:"محفظة",pay:"تأكيد الدفع",clear:"مسح",
+short:"المخزون غير كافي: ",force:"المخزون غير كافي لـ {x}. تكمل البيع؟",sold:"تم البيع",print:"طباعة",close:"إغلاق",cups:"كوباية",can:"يكفي",
+name:"الاسم",price:"السعر",cost:"التكلفة",profit:"الربح",category:"التصنيف",recipe:"الوصفة (المقادير لكل وحدة)",add:"إضافة",save:"حفظ",del:"حذف",edit:"تعديل",cancel:"إلغاء",
+qty:"الكمية",unit:"الوحدة",min:"حد أدنى",spoon:"وزن الملعقة",low:"ناقص",ok:"تمام",daysleft:"أيام متبقية",receive:"استلام بضاعة",waste:"هالك / تالف",paid:"المدفوع",note:"ملاحظة",
+spoons:"ملعقة",revenue:"الإيراد",cogs:"تكلفة البضاعة",gross:"مجمل الربح",net:"صافي الربح",loss:"خسارة",exp_total:"المصروفات",waste_total:"قيمة الهالك",bought:"مشتريات المخزون",paid_out:"إجمالي المدفوع",
+from:"من",to:"إلى",today:"اليوم",week:"7 أيام",month:"30 يوم",top:"الأكثر مبيعاً",method:"طريقة الدفع",orders:"عدد الفواتير",avg:"متوسط الفاتورة",stockval:"قيمة المخزون",
+void:"إلغاء الفاتورة",voided:"ملغاة",time:"الوقت",cashier:"الكاشير",role:"الدور",admin:"مدير",active:"فعّال",newpass:"كلمة مرور جديدة",chpass:"تغيير كلمة المرور",oldpass:"القديمة",
+action:"الحدث",detail:"التفاصيل",start:"البداية",end:"النهاية",duration:"المدة",open:"مفتوح الآن",actions:"عدد العمليات",min_u:"د",hr:"س",cafe_name:"اسم الكافيه",currency:"العملة",tax_pct:"الضريبة %",lang:"اللغة",
+backup:"نسخة احتياطية",export:"تصدير CSV",saved:"تم الحفظ",exists:"موجود بالفعل",forbidden:"غير مسموح",bad_input:"بيانات غير صحيحة",bad_password:"كلمة المرور غير صحيحة أو أقل من 6 حروف",last_admin:"لا يمكن إزالة آخر مدير",
+default_warn:"كلمات المرور الافتراضية لسه شغالة. غيّرها من الإعدادات > تغيير كلمة المرور.",confirm:"متأكد؟",yield:"الكمية دي تعمل",per:"لكل",none:"لا يوجد",low_items:"أصناف ناقصة",daily:"المبيعات اليومية",
+newitem:"صنف جديد",newprod:"منتج جديد",by_user:"حسب الكاشير",moves:"حركة المخزن",kind:"النوع",purchase:"شراء",sale:"بيع",adjust:"تسوية",addline:"إضافة مكوّن",kg:"كجم",g:"جم",l:"لتر",ml:"مل",pcs:"قطعة",
+cost_total:"إجمالي المبلغ المدفوع",expcat:"البند",amount:"المبلغ",users:"المستخدمين",shifts:"ورديات الدخول",newuser:"مستخدم جديد",sales_count:"مبيعات",cost_unit:"تكلفة الوحدة",est:"التقديرات",dinein:"داخل الكافيه",takeaway:"تيك أواي",drawer:"الدرج",drawer_open:"رصيد البداية",drawer_close:"الجرد عند الإغلاق",expected:"المتوقع",diff:"الفرق",cash_sales:"مبيعات كاش"},
+en:{app:"Cafe Manager",login:"Sign in",user:"Username",pass:"Password",enter:"Sign in",bad_login:"Wrong username or password",too_many:"Too many attempts, wait a minute",
+pos:"Cashier",dash:"Dashboard",products:"Products & recipes",stock:"Stock",sales:"Sales",expenses:"Expenses",staff:"Staff",log:"Activity log",settings:"Settings",out:"Sign out",
+cart:"Order",empty_cart:"Order is empty",total:"Total",subtotal:"Subtotal",discount:"Discount",tax:"Tax",cash:"Cash",card:"Card",wallet:"Wallet",pay:"Confirm payment",clear:"Clear",
+short:"Not enough stock: ",force:"Not enough stock for {x}. Sell anyway?",sold:"Sale complete",print:"Print",close:"Close",cups:"cups",can:"can make",
+name:"Name",price:"Price",cost:"Cost",profit:"Profit",category:"Category",recipe:"Recipe (amount per unit sold)",add:"Add",save:"Save",del:"Delete",edit:"Edit",cancel:"Cancel",
+qty:"Quantity",unit:"Unit",min:"Min level",spoon:"Spoon weight",low:"Low",ok:"OK",daysleft:"Days left",receive:"Receive stock",waste:"Waste / spoiled",paid:"Paid",note:"Note",
+spoons:"spoons",revenue:"Revenue",cogs:"Cost of goods",gross:"Gross profit",net:"Net profit",loss:"Loss",exp_total:"Expenses",waste_total:"Waste value",bought:"Stock purchases",paid_out:"Total paid out",
+from:"From",to:"To",today:"Today",week:"7 days",month:"30 days",top:"Best sellers",method:"Payment",orders:"Orders",avg:"Avg ticket",stockval:"Stock value",
+void:"Void sale",voided:"Void",time:"Time",cashier:"Cashier",role:"Role",admin:"Manager",active:"Active",newpass:"New password",chpass:"Change password",oldpass:"Old",
+action:"Action",detail:"Details",start:"Start",end:"End",duration:"Duration",open:"Open now",actions:"Actions",min_u:"min",hr:"h",cafe_name:"Cafe name",currency:"Currency",tax_pct:"Tax %",lang:"Language",
+backup:"Backup",export:"Export CSV",saved:"Saved",exists:"Already exists",forbidden:"Not allowed",bad_input:"Invalid input",bad_password:"Wrong password or shorter than 6 characters",last_admin:"Cannot remove the last manager",
+default_warn:"Default passwords are still active. Change them in Settings > Change password.",confirm:"Are you sure?",yield:"This stock makes",per:"per",none:"None",low_items:"Low items",daily:"Daily sales",
+newitem:"New item",newprod:"New product",by_user:"By cashier",moves:"Stock movements",kind:"Type",purchase:"Purchase",sale:"Sale",adjust:"Adjust",addline:"Add ingredient",kg:"kg",g:"g",l:"litre",ml:"ml",pcs:"pcs",
+cost_total:"Total amount paid",expcat:"Category",amount:"Amount",users:"Users",shifts:"Sign-in sessions",newuser:"New user",sales_count:"Sales",cost_unit:"Unit cost",est:"Estimates",dinein:"Dine-in",takeaway:"Takeaway",drawer:"Drawer",drawer_open:"Opening cash",drawer_close:"Closing count",expected:"Expected",diff:"Difference",cash_sales:"Cash sales"}};
+let S={user:null,cfg:{cafe_name:"Cafe",currency:"EGP",lang:"ar"},tab:"pos",cart:[],lang:localStorage.lang||"ar"};
+const t=k=>(TX[S.lang][k]??k);
+const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=s=>document.querySelector(s);
+const money=v=>(Math.round((+v||0)*100)/100).toLocaleString(S.lang==="ar"?"ar-EG":"en-US",{minimumFractionDigits:0,maximumFractionDigits:2})+" "+S.cfg.currency;
+const fnum=v=>(Math.round((+v||0)*100)/100).toLocaleString("en-US");
+const dur=m=>m>=60?Math.floor(m/60)+" "+t("hr")+" "+(m%60)+" "+t("min_u"):m+" "+t("min_u");
+const stk=(v,u)=>u==="g"?(v>=1000?fnum(v/1000)+" "+t("kg"):fnum(v)+" "+t("g")):u==="ml"?(v>=1000?fnum(v/1000)+" "+t("l"):fnum(v)+" "+t("ml")):fnum(v)+" "+t("pcs");
+async function api(n,d={}){const r=await fetch("/api/"+n,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
+ let j={};try{j=await r.json()}catch(e){} if(r.status===401&&n!=="login"){S.user=null;render();throw new Error("auth")}
+ if(!r.ok)throw new Error(j.error||"server");return j}
+function toast(m){alert(m)}
+function errmsg(e){const m=e.message||"";return m.startsWith("short:")?t("short")+m.slice(6):t(m)}
+function modal(html,onOpen){const m=document.createElement("div");m.className="modal";m.innerHTML="<div>"+html+"</div>";m.addEventListener("mousedown",e=>{if(e.target===m)m.remove()});document.body.appendChild(m);m.close=()=>m.remove();onOpen&&onOpen(m);return m}
+function setLang(l){S.lang=l;localStorage.lang=l;document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr";render()}
+
+async function boot(){try{S.cfg=await api("settings_public");}catch(e){}
+ try{S.user=await api("me")}catch(e){S.user=null}
+ if(!localStorage.lang&&S.cfg.lang)S.lang=S.cfg.lang; setLang(S.lang)}
+function render(){document.title=S.cfg.cafe_name||"Cafe";
+ if(!S.user){$("#app").innerHTML=`<div class="card login"><h2>${E(S.cfg.cafe_name)}</h2><label>${t("user")}</label><input id="lu" autofocus style="width:100%"><label>${t("pass")}</label><input id="lp" type="password" style="width:100%"><p class="err" id="le"></p><button class="btn" style="width:100%" id="lb">${t("enter")}</button><p><button class="hb" style="background:#eadfce;color:#000" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"English":"عربي"}</button></p></div>`;
+  const go=async()=>{try{S.user=await api("login",{username:$("#lu").value,password:$("#lp").value});S.defpw=["admin123","cashier123"].includes($("#lp").value);S.tab=S.user.role==="admin"?"dash":"pos";S.cart=[];render()}catch(e){$("#le").textContent=t(e.message)}};
+  $("#lb").onclick=go;$("#lp").onkeydown=e=>e.key==="Enter"&&go();return}
+ const adm=S.user.role==="admin";
+ const tabs=(adm?["dash"]:[]).concat(["pos","stock"],adm?["products","sales","expenses","staff","log"]:["sales"],["settings"]);
+ $("#app").innerHTML=`<header class="noprint"><h1>☕ ${E(S.cfg.cafe_name)}</h1><nav>${tabs.map(x=>`<button class="${S.tab===x?"on":""}" onclick="S.tab='${x}';render()">${t(x)}</button>`).join("")}</nav><span>${E(S.user.name)} (${adm?t("admin"):t("cashier")})</span><button class="hb" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"EN":"عربي"}</button><button class="hb" onclick="logout()">${t("out")}</button></header><main id="main"></main>`;
+ V[S.tab]()}
+async function logout(){try{await api("logout")}catch(e){}S.user=null;render()}
+const V={};
+/* ---------- POS ---------- */
+V.pos=async()=>{const prods=await api("products");S.prods=prods;const cats=[...new Set(prods.map(p=>p.category))];
+ $("#main").innerHTML=`<div class="pos"><div><div class="row" style="margin-bottom:10px"><input id="q" placeholder="🔍" style="flex:1"><select id="cat"><option value="">*</option>${cats.map(c=>`<option>${E(c)}</option>`).join("")}</select></div><div class="prods" id="pl"></div></div>
+ <div class="card"><h3 style="margin-top:0">${t("cart")}</h3><div id="cart"></div></div></div>`;
+ const draw=()=>{const q=$("#q").value.toLowerCase(),c=$("#cat").value;$("#pl").innerHTML=prods.filter(p=>(!c||p.category===c)&&p.name.toLowerCase().includes(q)).map(p=>`<div class="prod ${p.can_make===0?"out":""}" onclick="addCart(${p.id})"><b>${E(p.name)}</b><div>${money(p.price)}</div>${p.can_make!=null?`<small>${t("can")} ${p.can_make}</small>`:""}</div>`).join("")};
+ $("#q").oninput=draw;$("#cat").onchange=draw;draw();drawCart()};
+function addCart(id){const l=S.cart.find(x=>x.id===id);l?l.qty++:S.cart.push({id,qty:1});drawCart()}
+function cartTotals(){let sub=0;S.cart.forEach(l=>{l.p=S.prods.find(p=>p.id===l.id);sub+=l.p.price*l.qty});const d=Math.min(Math.max(+S.disc||0,0),sub);return{sub,d,total:sub-d}}
+function drawCart(){const el=$("#cart");if(!el)return;const T=cartTotals();
+ el.innerHTML=`<table class="pos-cart">${S.cart.map((l,i)=>`<tr><td>${E(l.p.name)}</td><td><input type="number" min="1" value="${l.qty}" onchange="S.cart[${i}].qty=Math.max(1,+this.value||1);drawCart()"></td><td>${money(l.p.price*l.qty)}</td><td><button class="btn sm bad" onclick="S.cart.splice(${i},1);drawCart()">✕</button></td></tr>`).join("")||`<tr><td class="mut">${t("empty_cart")}</td></tr>`}</table>
+ <div class="row" style="margin:10px 0"><span>${t("discount")}</span><input id="disc" type="number" min="0" value="${S.disc||""}" style="width:90px" onchange="S.disc=this.value;drawCart()"></div>
+ <div class="tot">${t("total")}: ${money(T.total)}</div>
+ <div class="row" style="margin:10px 0">${["dinein","takeaway"].map(m=>`<label style="margin:0"><input type="radio" name="ot" ${(S.ot||"dinein")===m?"checked":""} onchange="S.ot='${m}'"> ${t(m)}</label>`).join("")}<button class="btn sm sec" style="margin-inline-start:auto" onclick="drawerForm()">${t("drawer")}</button></div><div class="row" style="margin:10px 0">${["cash","card","wallet"].map(m=>`<label style="margin:0"><input type="radio" name="m" value="${m}" ${(S.method||"cash")===m?"checked":""} onchange="S.method='${m}'"> ${t(m)}</label>`).join("")}</div>
+ <button class="btn big" onclick="pay()" ${S.cart.length?"":"disabled"}>${t("pay")}</button><button class="btn sec" style="margin-top:8px;width:100%" onclick="S.cart=[];S.disc='';drawCart()">${t("clear")}</button>`}
+async function pay(force){const body={items:S.cart.map(l=>({id:l.id,qty:l.qty})),discount:S.disc,method:S.method||"cash",order_type:S.ot||"dinein",force};
+ const snap=S.cart.map(l=>({name:l.p.name,qty:l.qty,price:l.p.price}));
+ try{const r=await api("sale",body);S.cart=[];S.disc="";
+  modal(`<div id="rc"><h3 style="text-align:center">${E(S.cfg.cafe_name)}</h3><p class="mut" style="text-align:center">#${r.id} · ${new Date().toLocaleString()} · ${E(S.user.name)}</p><table>${snap.map(l=>`<tr><td>${E(l.name)} × ${l.qty}</td><td>${money(l.price*l.qty)}</td></tr>`).join("")}</table>${r.discount?`<p>${t("discount")}: -${money(r.discount)}</p>`:""}${r.tax?`<p>${t("tax")}: ${money(r.tax)}</p>`:""}<p class="tot">${t("total")}: ${money(r.total)}</p></div><div class="row noprint"><button class="btn" onclick="window.print()">${t("print")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></div>`);
+  V.pos()}catch(e){if((e.message||"").startsWith("short:")){if(confirm(t("force").replace("{x}",e.message.slice(6))))pay(true)}else toast(errmsg(e))}}
+async function drawerForm(){const d=await api("drawer_get");
+ const m=modal(`<h3>${t("drawer")}</h3><label>${t("drawer_open")}</label><div class="row"><input id="o" type="number" step="any" value="${d.open??""}"><button class="btn" id="bo">${t("save")}</button></div><label>${t("drawer_close")}</label><div class="row"><input id="c" type="number" step="any" value="${d.close??""}"><button class="btn" id="bc">${t("save")}</button></div><p><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></p>`);
+ m.querySelector("#bo").onclick=async()=>{await api("drawer_set",{kind:"open",amount:$("#o").value});toast(t("saved"))};m.querySelector("#bc").onclick=async()=>{await api("drawer_set",{kind:"close",amount:$("#c").value});toast(t("saved"))}}
+/* ---------- Stock ---------- */
+V.stock=async()=>{const adm=S.user.role==="admin";const ing=await api("ingredients");S.ing=ing;const mv=await api("stock_moves");
+ $("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("stock")}</h3>${adm?`<button class="btn" onclick="ingForm()">+ ${t("newitem")}</button>`:""}</div>
+ <table><tr><th>${t("name")}</th><th>${t("stock")}</th><th>${t("min")}</th>${adm?`<th>${t("cost_unit")}</th>`:""}<th>${t("est")}</th><th>${t("daysleft")}</th><th></th></tr>
+ ${ing.map(i=>`<tr><td>${E(i.name)} ${i.low?`<span class="tag bad">${t("low")}</span>`:""}</td><td><b>${stk(i.stock,i.unit)}</b></td><td>${stk(i.min_stock,i.unit)}</td>${adm?`<td>${fnum(i.cost)}</td>`:""}
+ <td>${i.yield.map(y=>`${E(y.product)}: <b>${y.cups}</b> ${t("cups")}`).join("<br>")||"-"}</td><td>${i.days_left??"-"}</td>
+ <td style="white-space:nowrap"><button class="btn sm" onclick="recvForm(${i.id})">${t("receive")}</button> <button class="btn sm sec" onclick="wasteForm(${i.id})">${t("waste")}</button>${adm?` <button class="btn sm sec" onclick="ingForm(${i.id})">${t("edit")}</button>`:""}</td></tr>`).join("")}</table></div>
+ <div class="card"><h3 style="margin-top:0">${t("moves")}</h3><table><tr><th>${t("time")}</th><th>${t("name")}</th><th>${t("kind")}</th><th>${t("qty")}</th><th>${t("cashier")}</th>${adm?`<th>${t("paid")}</th>`:""}</tr>${mv.slice(0,60).map(m=>`<tr><td>${E(m.ts)}</td><td>${E(m.name)}</td><td>${t(m.kind)}</td><td>${m.qty>0?"+":""}${stk(Math.abs(m.qty),m.unit).replace(/^/,m.qty<0?"-":"")}</td><td>${E(m.user)}</td>${adm?`<td>${m.cost_total?money(m.cost_total):""}</td>`:""}</tr>`).join("")}</table></div>`};
+function ingForm(id){const i=S.ing.find(x=>x.id===id)||{name:"",unit:"g",cost:0,min_stock:0,spoon:0};
+ const m=modal(`<h3>${i.id?t("edit"):t("newitem")}</h3><label>${t("name")}</label><input id="f1" value="${E(i.name)}" style="width:100%"><div class="row"><div><label>${t("unit")}</label><select id="f2"><option value="g" ${i.unit==="g"?"selected":""}>${t("g")} (${t("kg")})</option><option value="ml" ${i.unit==="ml"?"selected":""}>${t("ml")} (${t("l")})</option><option value="pcs" ${i.unit==="pcs"?"selected":""}>${t("pcs")}</option></select></div><div><label>${t("cost_unit")} (/${t("g")}, /${t("ml")}, /${t("pcs")})</label><input id="f3" type="number" step="any" value="${i.cost}"></div></div><div class="row"><div><label>${t("min")} (${t("g")}/${t("ml")}/${t("pcs")})</label><input id="f4" type="number" value="${i.min_stock}"></div><div><label>${t("spoon")} (${t("g")}/${t("ml")})</label><input id="f5" type="number" step="any" value="${i.spoon}"></div></div><p class="row"><button class="btn" id="ok">${t("save")}</button>${i.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ m.querySelector("#ok").onclick=async()=>{try{await api("ingredient_save",{id:i.id,name:$("#f1").value,unit:$("#f2").value,cost:$("#f3").value,min_stock:$("#f4").value,spoon:$("#f5").value});m.close();V.stock()}catch(e){toast(errmsg(e))}};
+ const d=m.querySelector("#dl");if(d)d.onclick=async()=>{if(confirm(t("confirm"))){await api("ingredient_delete",{id:i.id});m.close();V.stock()}}}
+function unitOpts(u){return(u==="g"?["kg","g"]:u==="ml"?["l","ml"]:["pcs"]).map(x=>`<option value="${x}">${t(x)}</option>`).join("")}
+const F={kg:1000,g:1,l:1000,ml:1,pcs:1};
+function recvForm(id){const i=S.ing.find(x=>x.id===id),adm=S.user.role==="admin";
+ const m=modal(`<h3>${t("receive")}: ${E(i.name)}</h3><div class="row"><input id="a" type="number" step="any" placeholder="${t("qty")}"><select id="u">${unitOpts(i.unit)}</select></div>${adm?`<label>${t("cost_total")}</label><input id="c" type="number" step="any">`:""}<label>${t("note")}</label><input id="n" style="width:100%"><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ m.querySelector("#ok").onclick=async()=>{try{await api("stock_in",{ingredient_id:id,qty:(+$("#a").value)*F[$("#u").value],cost_total:adm?$("#c").value:0,note:$("#n").value});m.close();V.stock()}catch(e){toast(errmsg(e))}}}
+function wasteForm(id){const i=S.ing.find(x=>x.id===id);
+ const m=modal(`<h3>${t("waste")}: ${E(i.name)}</h3><div class="row"><input id="a" type="number" step="any" placeholder="${t("qty")}"><select id="u">${unitOpts(i.unit)}</select></div><label>${t("kind")}</label><select id="k"><option value="waste">${t("waste")}</option><option value="adjust">${t("adjust")}</option></select><label>${t("note")}</label><input id="n" style="width:100%"><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ m.querySelector("#ok").onclick=async()=>{try{await api("stock_out",{ingredient_id:id,qty:(+$("#a").value)*F[$("#u").value],kind:$("#k").value,note:$("#n").value});m.close();V.stock()}catch(e){toast(errmsg(e))}}}
+/* ---------- Products ---------- */
+V.products=async()=>{const p=await api("products");S.prods=p;S.ing=await api("ingredients");
+ $("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("products")}</h3><button class="btn" onclick="prodForm()">+ ${t("newprod")}</button></div><table><tr><th>${t("name")}</th><th>${t("category")}</th><th>${t("price")}</th><th>${t("cost")}</th><th>${t("profit")}</th><th>${t("recipe")}</th><th></th></tr>
+ ${p.map(x=>`<tr><td><b>${E(x.name)}</b></td><td>${E(x.category)}</td><td>${money(x.price)}</td><td>${money(x.cost)}</td><td class="${x.price-x.cost<0?"neg":"pos-v"}">${money(x.price-x.cost)} (${x.price?Math.round((x.price-x.cost)/x.price*100):0}%)</td><td class="mut">${x.recipe.map(r=>E(r.name)+" "+fnum(r.qty)+(r.spoon?` (${fnum(r.qty/r.spoon)} ${t("spoons")})`:"")).join(" · ")}</td><td><button class="btn sm sec" onclick="prodForm(${x.id})">${t("edit")}</button></td></tr>`).join("")}</table></div>`};
+function prodForm(id){const p=S.prods.find(x=>x.id===id)||{name:"",category:"",price:0,recipe:[]};let rec=p.recipe.map(r=>({ingredient_id:r.ingredient_id,qty:r.qty}));
+ const m=modal(`<h3>${p.id?t("edit"):t("newprod")}</h3><div class="row"><div><label>${t("name")}</label><input id="f1" value="${E(p.name)}"></div><div><label>${t("category")}</label><input id="f2" value="${E(p.category)}"></div><div><label>${t("price")}</label><input id="f3" type="number" step="any" value="${p.price}" style="width:90px"></div></div><label>${t("recipe")}</label><div id="rl"></div><p><button class="btn sec sm" id="al">+ ${t("addline")}</button></p><p class="row"><button class="btn" id="ok">${t("save")}</button>${p.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ const draw=()=>{m.querySelector("#rl").innerHTML=rec.map((r,i)=>{const ing=S.ing.find(x=>x.id===r.ingredient_id)||S.ing[0];return`<div class="row" style="margin-bottom:6px"><select data-i="${i}" class="si">${S.ing.map(x=>`<option value="${x.id}" ${x.id===ing.id?"selected":""}>${E(x.name)}</option>`).join("")}</select><input type="number" step="any" min="0" value="${r.qty}" data-i="${i}" class="qi" style="width:80px"> <span>${ing.unit}</span>${ing.spoon?`<input type="number" step="any" min="0" value="${r.qty?+(r.qty/ing.spoon).toFixed(2):""}" data-i="${i}" class="sp" style="width:70px"> <span>${t("spoons")}</span>`:""}<button class="btn sm bad" data-i="${i}" class="rm">✕</button></div>`}).join("")
+  m.querySelectorAll(".si").forEach(e=>e.onchange=()=>{rec[e.dataset.i].ingredient_id=+e.value;draw()});m.querySelectorAll(".qi").forEach(e=>e.onchange=()=>{rec[e.dataset.i].qty=+e.value;draw()});
+  m.querySelectorAll(".sp").forEach(e=>e.onchange=()=>{const ing=S.ing.find(x=>x.id===rec[e.dataset.i].ingredient_id);rec[e.dataset.i].qty=+e.value*ing.spoon;draw()});m.querySelectorAll("button.bad[data-i]").forEach(e=>e.onclick=()=>{rec.splice(e.dataset.i,1);draw()})};
+ draw();m.querySelector("#al").onclick=()=>{rec.push({ingredient_id:S.ing[0].id,qty:0});draw()};
+ m.querySelector("#ok").onclick=async()=>{try{await api("product_save",{id:p.id,name:$("#f1").value,category:$("#f2").value,price:$("#f3").value,recipe:rec});m.close();V.products()}catch(e){toast(errmsg(e))}};
+ const d=m.querySelector("#dl");if(d)d.onclick=async()=>{if(confirm(t("confirm"))){await api("product_delete",{id:p.id});m.close();V.products()}}}
+/* ---------- Sales ---------- */
+V.sales=async()=>{const adm=S.user.role==="admin";const s=await api("sales");
+ $("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("sales")}</h3>${adm?`<a class="btn sec" href="/api/export?from=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}">${t("export")}</a>`:""}</div><table><tr><th>#</th><th>${t("time")}</th><th>${t("cashier")}</th><th></th><th>${t("method")}</th><th>${t("total")}</th>${adm?`<th>${t("profit")}</th><th></th>`:""}</tr>
+ ${s.map(x=>`<tr style="${x.status==="void"?"opacity:.5;text-decoration:line-through":""}"><td>${x.id}</td><td>${E(x.ts)}</td><td>${E(x.user)}</td><td class="mut">${x.items.map(i=>E(i.name)+"×"+i.qty).join("، ")}</td><td>${t(x.method)} · ${t(x.order_type)}</td><td>${money(x.total)}</td>${adm?`<td>${money(x.total-x.cogs)}</td><td>${x.status==="done"?`<button class="btn sm bad" onclick="voidSale(${x.id})">${t("void")}</button>`:`<span class="tag bad">${t("voided")}</span>`}</td>`:""}</tr>`).join("")}</table></div>`};
+async function voidSale(id){if(confirm(t("confirm"))){await api("sale_void",{id});V.sales()}}
+/* ---------- Expenses ---------- */
+V.expenses=async()=>{const to=new Date().toISOString().slice(0,10),from=new Date(Date.now()-30*864e5).toISOString().slice(0,10);const e=await api("expenses",{from,to});
+ $("#main").innerHTML=`<div class="card"><h3 style="margin-top:0">${t("expenses")} (${t("month")})</h3><div class="row"><input id="ec" placeholder="${t("expcat")} (rent, salary, electricity...)" list="cl"><datalist id="cl"><option>Rent<option>Salaries<option>Electricity<option>Water<option>Gas<option>Maintenance</datalist><input id="ea" type="number" placeholder="${t("amount")}"><input id="en" placeholder="${t("note")}"><button class="btn" id="eb">${t("add")}</button></div>
+ <table><tr><th>${t("time")}</th><th>${t("expcat")}</th><th>${t("amount")}</th><th>${t("note")}</th><th></th></tr>${e.map(x=>`<tr><td>${E(x.ts)}</td><td>${E(x.category)}</td><td>${money(x.amount)}</td><td>${E(x.note)}</td><td><button class="btn sm bad" onclick="api('expense_delete',{id:${x.id}}).then(V.expenses)">✕</button></td></tr>`).join("")}</table></div>`;
+ $("#eb").onclick=async()=>{try{await api("expense_add",{category:$("#ec").value,amount:$("#ea").value,note:$("#en").value});V.expenses()}catch(x){toast(errmsg(x))}}};
+/* ---------- Dashboard ---------- */
+const iso=d=>new Date(d-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+V.dash=async(rg)=>{rg=rg||S.rg||{from:iso(new Date()),to:iso(new Date())};S.rg=rg;const r=await api("report",rg);const ing=await api("ingredients");
+ const mx=Math.max(1,...r.daily.map(d=>d.revenue));const lowI=ing.filter(i=>i.low);
+ $("#main").innerHTML=`<div class="card"><div class="row"><button class="btn sec" onclick="V.dash({from:iso(new Date()),to:iso(new Date())})">${t("today")}</button><button class="btn sec" onclick="V.dash({from:iso(new Date(Date.now()-6*864e5)),to:iso(new Date())})">${t("week")}</button><button class="btn sec" onclick="V.dash({from:iso(new Date(Date.now()-29*864e5)),to:iso(new Date())})">${t("month")}</button>
+ <span>${t("from")}</span><input type="date" id="d1" value="${rg.from}"><span>${t("to")}</span><input type="date" id="d2" value="${rg.to}"><button class="btn" onclick="V.dash({from:$('#d1').value,to:$('#d2').value})">OK</button></div></div>
+ ${S.defpw?`<div class="card" style="border-color:var(--bad)">${t("default_warn")}</div>`:""}
+ <div class="grid g4"><div class="card kpi"><div class="l">${t("revenue")}</div><div class="v">${money(r.revenue)}</div><div class="l">${r.sales_count} ${t("orders")} · ${t("avg")} ${money(r.avg_ticket)}</div></div>
+ <div class="card kpi"><div class="l">${t("cogs")}</div><div class="v">${money(r.cogs)}</div></div>
+ <div class="card kpi"><div class="l">${t("gross")}</div><div class="v">${money(r.gross)}</div></div>
+ <div class="card kpi"><div class="l">${t("exp_total")} + ${t("waste_total")}</div><div class="v">${money(r.expenses+r.waste)}</div><div class="l">${money(r.expenses)} + ${money(r.waste)}</div></div>
+ <div class="card kpi" style="background:${r.net>=0?"#e3f4ea":"#f9dcd7"}"><div class="l">${r.net>=0?t("net"):t("loss")}</div><div class="v ${r.net>=0?"pos-v":"neg"}">${money(r.net)}</div></div>
+ <div class="card kpi"><div class="l">${t("paid_out")}</div><div class="v">${money(r.paid_out)}</div><div class="l">${t("bought")} ${money(r.stock_bought)} + ${t("exp_total")} ${money(r.expenses)}</div></div>
+ <div class="card kpi"><div class="l">${t("stockval")}</div><div class="v">${money(r.stock_value)}</div></div>
+ <div class="card kpi"><div class="l">${t("voided")}</div><div class="v">${r.void_count}</div><div class="l">${money(r.void_total)}</div></div></div>
+ <div class="grid g2"><div class="card"><h3 style="margin-top:0">${t("top")}</h3><table><tr><th>${t("name")}</th><th>${t("qty")}</th><th>${t("revenue")}</th><th>${t("profit")}</th></tr>${r.top.map(x=>`<tr><td>${E(x.name)}</td><td>${x.qty}</td><td>${money(x.revenue)}</td><td>${money(x.profit)}</td></tr>`).join("")}</table></div>
+ <div class="card"><h3 style="margin-top:0">${t("daily")}</h3>${r.daily.map(d=>`<div class="row"><span style="width:90px" class="mut">${d.day}</span><div class="bar" style="width:${d.revenue/mx*55}%"></div><span>${money(d.revenue)}</span></div>`).join("")||t("none")}
+ <h3>${t("method")}</h3>${r.by_method.map(x=>`<div>${t(x.method)}: ${money(x.total)} (${x.n})</div>`).join("")}<h3>${t("by_user")}</h3>${r.by_user.map(x=>`<div>${E(x.user)}: ${money(x.total)} (${x.n})</div>`).join("")}</div></div>
+ <div class="card"><h3 style="margin-top:0">${t("low_items")}</h3>${lowI.map(i=>`<span class="tag bad">${E(i.name)}: ${stk(i.stock,i.unit)}</span> `).join("")||`<span class="tag ok">${t("ok")}</span>`}</div>
+ <div class="card"><h3 style="margin-top:0">${t("est")}</h3><table><tr><th>${t("name")}</th><th>${t("stock")}</th><th>${t("yield")}</th><th>${t("daysleft")}</th></tr>${ing.map(i=>`<tr><td>${E(i.name)}</td><td>${stk(i.stock,i.unit)}</td><td>${i.yield.map(y=>`${E(y.product)}: <b>${y.cups}</b> ${t("cups")}`).join(" · ")}</td><td>${i.days_left??"-"}</td></tr>`).join("")}</table></div>`};
+/* ---------- Staff ---------- */
+V.staff=async()=>{const u=await api("users"),sh=await api("shifts",{from:iso(new Date(Date.now()-29*864e5)),to:iso(new Date())});
+ $("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("users")}</h3><button class="btn" onclick="userForm()">+ ${t("newuser")}</button></div><table><tr><th>${t("user")}</th><th>${t("name")}</th><th>${t("role")}</th><th>${t("active")}</th><th></th></tr>${u.map(x=>`<tr><td>${E(x.username)}</td><td>${E(x.name)}</td><td>${t(x.role)}</td><td>${x.active?"✓":"✕"}</td><td><button class="btn sm sec" onclick='userForm(${JSON.stringify(x)})'>${t("edit")}</button></td></tr>`).join("")}</table></div>
+ <div class="card"><h3 style="margin-top:0">${t("shifts")} (${t("month")})</h3><table><tr><th>${t("name")}</th><th>${t("start")}</th><th>${t("end")}</th><th>${t("duration")}</th><th>${t("actions")}</th><th>${t("sales_count")}</th><th>${t("drawer")}</th></tr>${sh.map(s=>`<tr><td>${E(s.name)} <span class="mut">(${E(s.user)})</span></td><td>${E(s.start)}</td><td>${s.open?`<span class="tag ok">${t("open")}</span>`:E(s.end)}</td><td>${dur(s.minutes)}</td><td>${s.actions}</td><td>${s.sales} · ${money(s.sales_total)}</td><td class="mut">${s.drawer_open==null?"-":`${t("drawer_open")} ${money(s.drawer_open)}<br>${t("expected")} ${money(s.drawer_expected)}`+(s.drawer_close==null?"":`<br>${t("drawer_close")} ${money(s.drawer_close)} <b class="${s.drawer_diff<0?"neg":"pos-v"}">${s.drawer_diff>0?"+":""}${money(s.drawer_diff)}</b>`)}</td></tr>`).join("")}</table></div>`};
+function userForm(u){u=u||{username:"",name:"",role:"cashier",active:1};
+ const m=modal(`<h3>${u.id?t("edit"):t("newuser")}</h3><label>${t("user")}</label><input id="a" value="${E(u.username)}" ${u.id?"disabled":""}><label>${t("name")}</label><input id="b" value="${E(u.name)}"><label>${t("role")}</label><select id="c"><option value="cashier" ${u.role==="cashier"?"selected":""}>${t("cashier")}</option><option value="admin" ${u.role==="admin"?"selected":""}>${t("admin")}</option></select><label>${t("newpass")} (6+)</label><input id="d" type="password"><label><input type="checkbox" id="e" ${u.active?"checked":""}> ${t("active")}</label><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ m.querySelector("#ok").onclick=async()=>{try{await api("user_save",{id:u.id,username:$("#a").value,name:$("#b").value,role:$("#c").value,password:$("#d").value,active:$("#e").checked});m.close();V.staff()}catch(e){toast(errmsg(e))}}}
+/* ---------- Log ---------- */
+V.log=async()=>{const l=await api("logs");$("#main").innerHTML=`<div class="card"><h3 style="margin-top:0">${t("log")}</h3><table><tr><th>${t("time")}</th><th>${t("user")}</th><th>${t("action")}</th><th>${t("detail")}</th></tr>${l.map(x=>`<tr><td>${E(x.ts)}</td><td>${E(x.user)}</td><td>${E(x.action)}</td><td class="mut">${E(x.detail)}</td></tr>`).join("")}</table></div>`};
+/* ---------- Settings ---------- */
+V.settings=async()=>{const adm=S.user.role==="admin";const st=await api("settings");
+ $("#main").innerHTML=`<div class="grid g2">${adm?`<div class="card"><h3 style="margin-top:0">${t("settings")}</h3><label>${t("cafe_name")}</label><input id="s1" value="${E(st.cafe_name)}" style="width:100%"><label>${t("currency")}</label><input id="s2" value="${E(st.currency)}"><label>${t("tax_pct")}</label><input id="s3" type="number" step="any" value="${E(st.tax_pct)}"><label>${t("lang")}</label><select id="s4"><option value="ar" ${st.lang==="ar"?"selected":""}>العربية</option><option value="en" ${st.lang==="en"?"selected":""}>English</option></select><p><button class="btn" id="sb">${t("save")}</button></p><p><a class="btn sec" href="/api/backup">${t("backup")}</a></p></div>`:""}
+ <div class="card"><h3 style="margin-top:0">${t("chpass")}</h3><label>${t("oldpass")}</label><input id="p1" type="password"><label>${t("newpass")}</label><input id="p2" type="password"><p><button class="btn" id="pb">${t("save")}</button></p></div></div>`;
+ if(adm)$("#sb").onclick=async()=>{const n=await api("settings",{save:{cafe_name:$("#s1").value,currency:$("#s2").value,tax_pct:$("#s3").value,lang:$("#s4").value}});S.cfg=await api("settings_public");toast(t("saved"));render()};
+ $("#pb").onclick=async()=>{try{await api("change_password",{old:$("#p1").value,new:$("#p2").value});S.defpw=false;toast(t("saved"))}catch(e){toast(errmsg(e))}}};
+boot();
+</script></body></html>
