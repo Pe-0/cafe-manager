@@ -15,6 +15,7 @@ jobs:
           python-version: "3.11"
       - run: pip install pyinstaller
       - run: python test_api.py
+      - run: python test_sync.py
       - run: pyinstaller --onefile --name CafeManager --add-data "index.html;." cafe_server.py
       - name: Publish release
         shell: bash
