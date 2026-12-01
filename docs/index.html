@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f5c55"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg">
+<title>Cafe Manager</title>
+<style>
+:root{--bg:#f6f1ea;--ink:#2b2118;--mut:#7a6a5b;--acc:#0f5c55;--line:#e6ddd0;--bad:#c0392b;--ok:#1e8a4c}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Tahoma,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:15px;padding-bottom:70px}
+header{background:var(--acc);color:#fff;padding:10px 14px;display:flex;align-items:center;gap:8px;position:sticky;top:0}header b{flex:1;font-size:17px}
+header button{background:#ffffff33;color:#fff;border:0;border-radius:8px;padding:6px 10px}
+.bar{padding:8px 14px;font-size:13px;background:#fff;border-bottom:1px solid var(--line)}.bar.old{background:#fdeaea;color:var(--bad)}
+main{padding:12px}.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px;overflow-x:auto}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:10px}.k .v{font-size:20px;font-weight:700}.k .l{color:var(--mut);font-size:12px}
+table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:start;font-size:13px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line)}nav button{flex:1;border:0;background:none;padding:12px 2px;font-size:13px}nav .on{color:var(--acc);font-weight:700;border-top:3px solid var(--acc)}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;margin:4px 0 10px}.btn{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:10px 14px;width:100%}
+.bad{color:var(--bad)}.ok{color:var(--ok)}
+</style></head><body><div id="app"></div>
+<script>
+const URL_="https://pzdicdxkrfpqsesdqwqw.supabase.co",KEY="";
+const $=s=>document.querySelector(s);const E=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let lang=localStorage.lang||"ar";
+const TX={ar:{app:"الكافيه",login:"دخول المدير",em:"البريد",pw:"كلمة المرور",go:"دخول",out:"خروج",home:"الرئيسية",stock:"المخزون",sales:"المبيعات",staff:"الورديات",logs:"السجل",today:"اليوم",d7:"7 أيام",d30:"30 يوم",rev:"الإيرادات",cogs:"تكلفة البضاعة",gross:"الربح الإجمالي",exp:"المصروفات",waste:"الهالك",net:"صافي الربح/الخسارة",paid:"المدفوع (مشتريات + مصروفات)",sv:"قيمة المخزون",cnt:"عدد الفواتير",top:"الأكثر مبيعاً",low:"مخزون منخفض",item:"الصنف",qty:"الكمية",left:"المتبقي",lsync:"آخر مزامنة",lbk:"آخر نسخة احتياطية",ago:"منذ",none:"لم يحدث بعد",stale:"تنبيه: الجهاز لم يتزامن منذ فترة، البيانات قد تكون قديمة",time:"الوقت",user:"المستخدم",total:"الإجمالي",m:"الدفع",st:"الحالة",dur:"المدة (د)",act:"الإجراء",err:"فشل الدخول",ref:"تحديث",off:"غير متصل، عرض آخر بيانات محفوظة",void:"ملغاة",lang:"EN",min:"الحد الأدنى"},
+en:{app:"Cafe",login:"Manager login",em:"Email",pw:"Password",go:"Sign in",out:"Sign out",home:"Home",stock:"Stock",sales:"Sales",staff:"Shifts",logs:"Log",today:"Today",d7:"7 days",d30:"30 days",rev:"Revenue",cogs:"Cost of goods",gross:"Gross profit",exp:"Expenses",waste:"Waste",net:"Net profit/loss",paid:"Paid out (purchases + expenses)",sv:"Stock value",cnt:"Receipts",top:"Best sellers",low:"Low stock",item:"Item",qty:"Qty",left:"Left",lsync:"Last sync",lbk:"Last backup",ago:"ago",none:"not yet",stale:"Warning: the PC has not synced for a while, data may be old",time:"Time",user:"User",total:"Total",m:"Method",st:"Status",dur:"Min",act:"Action",err:"Login failed",ref:"Refresh",off:"Offline, showing last saved data",void:"void",lang:"ع",min:"Min"}};
+const t=k=>TX[lang][k]||k;
+let S={tab:"home",range:"today",data:null,status:null,offline:false,sess:JSON.parse(localStorage.sess||"null")};
+async function http(m,p,body,tok){const r=await fetch(URL_+p,{method:m,headers:{apikey:KEY,Authorization:"Bearer "+(tok||KEY),"Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});if(!r.ok)throw new Error(r.status);return r.json()}
+async function login(email,pw){const r=await http("POST","/auth/v1/token?grant_type=password",{email,password:pw});S.sess={tok:r.access_token,ref:r.refresh_token,exp:Date.now()+r.expires_in*1000};localStorage.sess=JSON.stringify(S.sess)}
+async function token(){if(!S.sess)throw 0;if(Date.now()>S.sess.exp-60000){const r=await http("POST","/auth/v1/token?grant_type=refresh_token",{refresh_token:S.sess.ref});S.sess={tok:r.access_token,ref:r.refresh_token,exp:Date.now()+r.expires_in*1000};localStorage.sess=JSON.stringify(S.sess)}return S.sess.tok}
+async function load(){try{const tk=await token();let all=[],from=0;
+ all=[];from=0;for(;;){const r=await fetch(URL_+"/rest/v1/records?select=tbl,id,data&order=tbl.asc,id.asc",{headers:{apikey:KEY,Authorization:"Bearer "+tk,Range:from+"-"+(from+999)}});if(r.status===401)throw 401;const j=await r.json();all=all.concat(j);if(j.length<1000)break;from+=1000}
+ const st=await http("GET","/rest/v1/sync_status?select=*&id=eq.1",null,tk);
+ const D={};for(const r of all)(D[r.tbl]=D[r.tbl]||[]).push(r.data);S.data=D;S.status=st[0];S.offline=false;localStorage.cache=JSON.stringify({D,st:st[0]})}
+ catch(e){if(e===401||e===0||(e&&e.message==="400")){S.sess=null;localStorage.removeItem("sess")}else{const c=JSON.parse(localStorage.cache||"null");if(c){S.data=c.D;S.status=c.st;S.offline=true}}}
+ render()}
+const money=v=>(Math.round((+v||0)*100)/100).toLocaleString(lang==="ar"?"ar-EG":"en-US");
+const pad=n=>String(n).padStart(2,"0"),ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+function fromDate(){const d=new Date();if(S.range==="d7")d.setDate(d.getDate()-6);if(S.range==="d30")d.setDate(d.getDate()-29);return ymd(d)}
+function ago(ts){if(!ts)return t("none");const m=Math.round((Date.now()-new Date(ts))/60000);const x=m<60?m+" "+(lang==="ar"?"د":"min"):m<1440?Math.round(m/60)+" "+(lang==="ar"?"س":"h"):Math.round(m/1440)+" "+(lang==="ar"?"يوم":"d");return new Date(ts).toLocaleString(lang==="ar"?"ar-EG":"en-GB")+" ("+t("ago")+" "+x+")"}
+function sum(a,f){return a.reduce((s,x)=>s+(+f(x)||0),0)}
+const V={};
+V.home=D=>{const f=fromDate(),sa=(D.sales||[]).filter(s=>s.status==="done"&&s.ts>=f),ex=sum((D.expenses||[]).filter(e=>e.ts>=f),e=>e.amount),mv=(D.stock_moves||[]).filter(m=>m.ts>=f),waste=sum(mv.filter(m=>m.kind==="waste"),m=>m.cost_total),bought=sum(mv.filter(m=>m.kind==="purchase"),m=>m.cost_total),rev=sum(sa,s=>s.total),cg=sum(sa,s=>s.cogs),net=rev-cg-ex-waste;
+ const ids=new Set(sa.map(s=>s.id)),top={};for(const i of D.sale_items||[])if(ids.has(i.sale_id))top[i.name]=(top[i.name]||0)+i.qty;
+ const tops=Object.entries(top).sort((a,b)=>b[1]-a[1]).slice(0,8);
+ const sv=sum((D.ingredients||[]).filter(i=>i.active),i=>i.stock*i.cost);
+ const k=(l,v,c)=>'<div class="card k"><div class="l">'+t(l)+'</div><div class="v '+(c||"")+'">'+money(v)+'</div></div>';
+ return '<div style="display:flex;gap:6px;margin-bottom:10px">'+["today","d7","d30"].map(r=>'<button class="btn" style="'+(S.range===r?"":"background:#fff;color:var(--acc);border:1px solid var(--acc)")+'" onclick="S.range=\''+r+'\';render()">'+t(r==="today"?"today":r)+'</button>').join("")+'</div><div class="g">'+k("rev",rev)+k("cogs",cg)+k("gross",rev-cg)+k("exp",ex)+k("waste",waste)+k("net",net,net<0?"bad":"ok")+k("paid",bought+ex)+k("sv",sv)+'</div><div class="card">'+t("cnt")+": <b>"+sa.length+'</b></div><div class="card"><b>'+t("top")+'</b><table>'+tops.map(x=>"<tr><td>"+E(x[0])+"</td><td>"+x[1]+"</td></tr>").join("")+"</table></div>"};
+V.stock=D=>{const ing=(D.ingredients||[]).filter(i=>i.active).sort((a,b)=>(a.stock<=a.min_stock?0:1)-(b.stock<=b.min_stock?0:1)||a.name.localeCompare(b.name));
+ return '<div class="card"><table><tr><th>'+t("item")+"</th><th>"+t("left")+"</th><th>"+t("min")+"</th></tr>"+ing.map(i=>'<tr><td class="'+(i.stock<=i.min_stock?"bad":"")+'">'+E(i.name)+"</td><td>"+money(i.stock)+" "+E(i.unit)+"</td><td>"+money(i.min_stock)+"</td></tr>").join("")+"</table></div>"};
+V.sales=D=>'<div class="card"><table><tr><th>'+t("time")+"</th><th>"+t("user")+"</th><th>"+t("m")+"</th><th>"+t("total")+"</th></tr>"+(D.sales||[]).slice().sort((a,b)=>b.id-a.id).slice(0,60).map(s=>"<tr><td>"+E(s.ts.slice(5,16))+"</td><td>"+E(s.user)+"</td><td>"+E(s.method)+'</td><td class="'+(s.status==="void"?"bad":"")+'">'+money(s.total)+(s.status==="void"?" ("+t("void")+")":"")+"</td></tr>").join("")+"</table></div>";
+V.staff=D=>'<div class="card"><table><tr><th>'+t("user")+"</th><th>"+t("time")+"</th><th>"+t("dur")+"</th></tr>"+(D.shifts||[]).slice().sort((a,b)=>b.id-a.id).slice(0,50).map(s=>{const e=s.end||s.last;const m=Math.max(0,Math.round((new Date(e.replace(" ","T"))-new Date(s.start.replace(" ","T")))/60000));return "<tr><td>"+E(s.user)+"</td><td>"+E(s.start.slice(5,16))+"</td><td>"+m+"</td></tr>"}).join("")+"</table></div>";
+V.logs=D=>'<div class="card"><table><tr><th>'+t("time")+"</th><th>"+t("user")+"</th><th>"+t("act")+"</th></tr>"+(D.logs||[]).slice().sort((a,b)=>b.id-a.id).slice(0,100).map(l=>"<tr><td>"+E(l.ts.slice(5,16))+"</td><td>"+E(l.user)+"</td><td>"+E(l.action)+" "+E(l.detail)+"</td></tr>").join("")+"</table></div>";
+function render(){document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";const A=$("#app");
+ if(!S.sess){A.innerHTML='<header><b>'+t("app")+'</b><button onclick="lang=lang==\'ar\'?\'en\':\'ar\';localStorage.lang=lang;render()">'+t("lang")+'</button></header><main><div class="card"><h3>'+t("login")+'</h3><label>'+t("em")+'</label><input id="e" type="email" autocomplete="username" value="manager@cafe.example.com"><label>'+t("pw")+'</label><input id="p" type="password" autocomplete="current-password"><button class="btn" id="go">'+t("go")+'</button><p id="er" class="bad"></p></div></main>';
+  $("#go").onclick=async()=>{try{await login($("#e").value.trim(),$("#p").value);await load()}catch(e){$("#er").textContent=t("err")}};return}
+ const D=S.data;const stale=S.status&&S.status.last_sync&&Date.now()-new Date(S.status.last_sync)>3*3600e3;
+ A.innerHTML='<header><b>'+t("app")+'</b><button onclick="load()">'+t("ref")+'</button><button onclick="lang=lang==\'ar\'?\'en\':\'ar\';localStorage.lang=lang;render()">'+t("lang")+'</button><button onclick="localStorage.removeItem(\'sess\');S.sess=null;render()">'+t("out")+'</button></header>'+
+ '<div class="bar '+(stale?"old":"")+'">'+(S.offline?t("off")+"<br>":"")+t("lsync")+": <b>"+E(ago(S.status&&S.status.last_sync))+"</b><br>"+t("lbk")+": <b>"+E(ago(S.status&&S.status.last_backup))+"</b>"+(stale?"<br>"+t("stale"):"")+'</div><main>'+(D?V[S.tab](D):"")+'</main><nav>'+["home","stock","sales","staff","logs"].map(x=>'<button class="'+(S.tab===x?"on":"")+'" onclick="S.tab=\''+x+'\';render()">'+t(x)+"</button>").join("")+"</nav>"}
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js");
+S.sess?load():render();setInterval(()=>{if(S.sess)load()},60000);
+</script></body></html>
