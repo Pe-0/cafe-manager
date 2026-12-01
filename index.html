@@ -33,7 +33,7 @@ label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
 .pos-cart td input{width:54px}.tot{font-size:22px;font-weight:700}
 .bar{height:10px;background:var(--acc);border-radius:5px;min-width:2px}
 .mut{color:var(--mut)}.neg{color:var(--bad)}.pos-v{color:var(--ok)}
-@media print{header,.noprint{display:none}}
+@page{size:80mm auto;margin:3mm}@media print{body *{visibility:hidden}#rc,#rc *{visibility:visible}#rc{position:absolute;left:0;top:0;width:100%;font-size:13px}.noprint{display:none!important}}
 </style></head><body><div id="app"></div>
 <script>
 const TX={
