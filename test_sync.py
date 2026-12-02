@@ -43,6 +43,6 @@ sy.sync_once(cs.conn,L); assert len(REC)==n-0 or len(REC)<n+1; print("deleted ok
 assert not any(t=="users" and "pw" in d for (t,_),d in REC.items())
 setk("sync_pw","bad"); sy._tok["t"]=None
 with cs.conn() as c: c.execute("INSERT INTO expenses(ts,category,amount,note,user) VALUES('x','a',1,'','a')")
-sy.sync_once(cs.conn,L); assert sy.STATUS["online"] is False; print("bad pw ok")
+sy.sync_once(cs.conn,L); assert sy.STATUS["online"] is False and sy.STATUS["auth_error"] is True; print("bad pw ok")
 with cs.conn() as c: assert "sync_pw" not in cs.settings(c)
 print("SYNC TEST OK")
