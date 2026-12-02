@@ -21,7 +21,7 @@ Windows may show "unknown publisher" (the exe is not code-signed). Choose More i
 ## Features
 **Cashier**
 - Touch-friendly menu with search and categories, "can make N" per item
-- Dine-in / takeaway, discount, cash / card / wallet, printable receipt
+- Dine-in / takeaway, discount, cash / card / wallet
 - Warns before selling something that is out of stock
 - Drawer: opening cash and closing count per sign-in session
 - Stock view for the cashier: receive stock, record waste (no costs or profit shown)
