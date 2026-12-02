@@ -48,7 +48,12 @@ def _cfg(c):
 def _login(cfg):
     if _tok["t"] and time.time() < _tok["exp"] - 120:
         return _tok["t"]
-    r = _req("POST", cfg["url"] + "/auth/v1/token?grant_type=password", cfg["key"], body={"email": cfg["email"], "password": cfg["pw"]})
+    try:
+        r = _req("POST", cfg["url"] + "/auth/v1/token?grant_type=password", cfg["key"], body={"email": cfg["email"], "password": cfg["pw"]})
+    except RuntimeError as e:
+        if "HTTP 400" in str(e) or "HTTP 401" in str(e):
+            raise RuntimeError("AUTH " + str(e))
+        raise
     _tok["t"], _tok["exp"] = r["access_token"], time.time() + int(r.get("expires_in", 3600))
     return _tok["t"]
 
@@ -102,12 +107,13 @@ def sync_once(connf, lock, version="1"):
         with lock, connf() as c:
             if full:
                 c.execute("INSERT OR REPLACE INTO settings VALUES('sync_last_backup',?)", (str(time.time()),))
-        STATUS.update(online=True, last_ok=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), last_error=None, pending=0)
+        STATUS.update(online=True, auth_error=False, last_ok=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), last_error=None, pending=0)
         if full:
             STATUS["last_backup"] = STATUS["last_ok"]
     except Exception as e:  # offline or rejected: keep the queue, retry later
         _tok["t"] = None
-        STATUS.update(online=False, last_error=str(e)[:200])
+        bad = str(e).startswith("AUTH ")
+        STATUS.update(online=False, auth_error=bad, last_error=str(e)[:200])
 
 def start(connf, lock, version="1"):
     def loop():
