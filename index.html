@@ -33,7 +33,6 @@ label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
 .pos-cart td input{width:54px}.tot{font-size:22px;font-weight:700}
 .bar{height:10px;background:var(--acc);border-radius:5px;min-width:2px}
 .mut{color:var(--mut)}.neg{color:var(--bad)}.pos-v{color:var(--ok)}
-@page{size:80mm auto;margin:3mm}@media print{body *{visibility:hidden}#rc,#rc *{visibility:visible}#rc{position:absolute;left:0;top:0;width:100%;font-size:13px}.noprint{display:none!important}}
 </style></head><body><div id="app"></div>
 <script>
 const TX={
@@ -111,7 +110,7 @@ function drawCart(){const el=$("#cart");if(!el)return;const T=cartTotals();
 async function pay(force){const body={items:S.cart.map(l=>({id:l.id,qty:l.qty})),discount:S.disc,method:S.method||"cash",order_type:S.ot||"dinein",force};
  const snap=S.cart.map(l=>({name:l.p.name,qty:l.qty,price:l.p.price}));
  try{const r=await api("sale",body);S.cart=[];S.disc="";
-  modal(`<div id="rc"><h3 style="text-align:center">${E(S.cfg.cafe_name)}</h3><p class="mut" style="text-align:center">#${r.id} · ${new Date().toLocaleString("en-GB")} · ${E(S.user.name)}</p><table>${snap.map(l=>`<tr><td>${E(l.name)} × ${l.qty}</td><td>${money(l.price*l.qty)}</td></tr>`).join("")}</table>${r.discount?`<p>${t("discount")}: -${money(r.discount)}</p>`:""}${r.tax?`<p>${t("tax")}: ${money(r.tax)}</p>`:""}<p class="tot">${t("total")}: ${money(r.total)}</p></div><div class="row noprint"><button class="btn" onclick="window.print()">${t("print")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></div>`);
+  toast(t("sold")+" #"+r.id+" · "+money(r.total));
   V.pos()}catch(e){if((e.message||"").startsWith("short:")){if(confirm(t("force").replace("{x}",e.message.slice(6))))pay(true)}else toast(errmsg(e))}}
 async function drawerForm(){const d=await api("drawer_get");
  const m=modal(`<h3>${t("drawer")}</h3><label>${t("drawer_open")}</label><div class="row"><input id="o" type="number" step="any" value="${d.open??""}"><button class="btn" id="bo">${t("save")}</button></div><label>${t("drawer_close")}</label><div class="row"><input id="c" type="number" step="any" value="${d.close??""}"><button class="btn" id="bc">${t("save")}</button></div><p><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></p>`);
