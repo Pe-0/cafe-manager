@@ -1,0 +1,7 @@
+Python is not installed on this computer, so the license tools cannot start.
+The program the shop runs does not need Python; only this tool does.
+
+  1. Open https://www.python.org/downloads/windows/
+  2. Download "Windows installer (64-bit)"
+  3. In the FIRST screen of the installer, TICK "Add python.exe to PATH"
+  4. Press "Install Now", then double-click keygen.bat again

@@ -8,16 +8,19 @@ button,input,select,textarea{font:inherit}
 header{background:var(--acc);color:#fff;display:flex;align-items:center;gap:10px;padding:8px 14px;flex-wrap:wrap;position:sticky;top:0;z-index:5}
 header h1{font-size:18px;margin:0;margin-inline-end:auto}
 nav{display:flex;gap:4px;flex-wrap:wrap}
-nav button{background:transparent;color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button{background:transparent;color:#fff;border:0;padding:7px 9px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
 nav button.on{background:#fff;color:var(--acc);font-weight:600}
 .hb{background:#ffffff22;color:#fff;border:0;border-radius:8px;padding:6px 10px;cursor:pointer}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:5px 10px;border-radius:99px;background:#ffffff1f;color:#fff;white-space:nowrap;margin-inline-end:6px}
+.pill:before{content:"";width:8px;height:8px;border-radius:99px;background:#c9d6d2}
+.pill.ok:before{background:#5fd08b}.pill.warn:before{background:#f0b429}.pill.bad:before{background:#e5533d}.pill.off:before{background:#9aa7a3}
 main{padding:14px;max-width:1300px;margin:auto}body{overflow-x:hidden}.pos>*,.grid>*{min-width:0}.card{overflow-x:auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
 .grid{display:grid;gap:12px}.g4{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
 .kpi .v{font-size:24px;font-weight:700}.kpi .l{color:var(--mut);font-size:13px}
-.pos{display:grid;grid-template-columns:1fr 360px;gap:14px}@media(max-width:850px){.pos{grid-template-columns:1fr}}
-.prods{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
-.prod{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;text-align:center;min-height:84px}
+.pos{display:grid;grid-template-columns:1fr 360px;gap:14px;align-items:stretch;min-height:calc(100vh - 96px)}.pos>.card{display:flex;flex-direction:column;margin:0}.pos>.card>.prods{overflow:auto}.tchips{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:8px}.tchips .btn{padding:6px 0;min-width:0;font-size:13px}.posact{margin-top:auto;padding-top:12px}@media(max-width:850px){.pos{grid-template-columns:1fr;min-height:0}}
+.prods{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.prod{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;text-align:center;min-height:88px}
 .prod:hover{border-color:var(--acc)}.prod b{display:block}.prod small{color:var(--mut)}
 .prod.out{opacity:.45}
 table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:start}th{color:var(--mut);font-weight:600;font-size:13px}
@@ -33,7 +36,123 @@ label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
 .pos-cart td input{width:54px}.tot{font-size:22px;font-weight:700}
 .bar{height:10px;background:var(--acc);border-radius:5px;min-width:2px}
 .mut{color:var(--mut)}.neg{color:var(--bad)}.pos-v{color:var(--ok)}
-</style></head><body><div id="app"></div>
+
+/* ---------- cashier POS additions ---------- */
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.seg button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:7px 16px;cursor:pointer;font-weight:600}
+.seg button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.oboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.ocard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:7px}
+.ocard .top{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:6px}
+.ocard .big{font-size:26px;font-weight:700;line-height:1.05}
+.ocard ul{margin:0;padding:0;list-style:none}
+.ocard li{display:flex;justify-content:space-between;padding:2px 0;font-size:14px;border-bottom:1px dotted #efe7db}
+.slipwrap{background:#e9e4dd;padding:10px;border-radius:10px;max-height:60vh;overflow:auto}
+#printarea{display:none}
+.slip{width:74mm;background:#fff;color:#000;padding:3mm 2mm;margin:0 auto;font-family:Segoe UI,Tahoma,Arial,sans-serif;font-size:14px}
+.s-cafe{text-align:center;font-weight:800;font-size:19px}
+.s-kind{text-align:center;font-size:11.5px}
+.s-dash{border-top:2px dashed #000;margin:7px 0}
+.s-line{border-top:2px solid #000;margin:7px 0}
+.s-head{display:flex;justify-content:space-between;align-items:flex-start}
+.s-head b{display:block;font-size:32px;line-height:1.05;font-weight:800}
+.s-l{font-size:11.5px}
+.s-meta{text-align:center;font-size:11.5px;margin-top:5px}
+.s-item{display:flex;justify-content:space-between;font-size:17px;font-weight:700;padding:3px 0}
+.s-note{background:#ececec;padding:5px 7px;font-size:12.5px;margin:6px 0}
+.s-status{border:3px solid #000;text-align:center;font-weight:800;font-size:17px;letter-spacing:3px;padding:5px 0}
+.s-foot{text-align:center;font-size:9.5px;margin-top:6px}
+.s-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px dashed #bbb;font-size:14px}
+.s-owner{border-bottom:1px solid #000;height:13mm;margin:4px 0}
+@media print{body{background:#fff}header,main,.modal{display:none!important}#printarea{display:block!important}#printarea .slip{width:auto;padding:0;margin:0}@page{size:80mm auto;margin:2mm}}
+
+/* ---------- v2 skin: softer surfaces, roomier targets, quieter type ---------- */
+:root{--r:16px;--r-sm:11px;--sh:0 1px 2px #2b211809,0 10px 26px -14px #2b211826;--sh2:0 2px 8px #2b21180f,0 24px 48px -22px #2b211833;--acc-d:#0b4a44;--acc-l:#e7f2f0}
+body{font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Tahoma,sans-serif;line-height:1.5;
+  background:radial-gradient(1100px 520px at 100% -8%,#fffdf9 0%,var(--bg) 42%) fixed,var(--bg)}
+b,strong{font-weight:650}
+header{background:linear-gradient(180deg,var(--acc),var(--acc-d));padding:10px 16px;gap:6px;box-shadow:0 8px 24px -18px #0f5c55cc}
+header h1{font-size:17px;font-weight:650;margin-inline-end:10px}
+nav{gap:2px;background:#ffffff1c;padding:3px;border-radius:12px}
+nav button{border-radius:9px;padding:8px 12px;font-size:13.5px;font-weight:500;min-height:34px;transition:background .12s,color .12s}
+nav button:hover{background:#ffffff26}
+nav button.on{background:#fff;color:var(--acc);font-weight:650;box-shadow:0 1px 2px #00000026}
+.pill{background:#ffffff26;padding:6px 11px;font-size:12px}
+.hb{border-radius:10px;padding:8px 12px;min-height:34px;font-weight:500;transition:background .12s}
+.hb:hover{background:#ffffff33}
+main{padding:18px;max-width:1360px}
+.card{background:#fff;border:1px solid #0000000d;border-radius:var(--r);padding:18px;margin-bottom:16px;box-shadow:var(--sh)}
+.card h3{font-size:15px;font-weight:650;margin:0 0 12px}
+label{font-size:12.5px;font-weight:500;margin:12px 0 4px}
+input,select{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px;min-height:42px;background:#fffdfa;transition:border-color .12s,box-shadow .12s}
+input:focus,select:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-l)}
+.btn{border-radius:var(--r-sm);padding:11px 16px;min-height:42px;font-weight:600;box-shadow:0 1px 2px #0f5c5524;transition:filter .12s,transform .06s}
+.btn:hover{filter:brightness(1.06)}
+.btn:active{transform:translateY(1px)}
+.btn.sec{background:#f2ebe1;color:var(--ink);box-shadow:none}
+.btn.sec:hover{filter:none;background:#eae1d3}
+.btn.big{font-size:17px;padding:16px;border-radius:14px}
+.btn.sm{min-height:32px;padding:6px 11px;font-size:13px;border-radius:9px}
+table{font-variant-numeric:tabular-nums}
+th{font-size:12px;font-weight:600;padding:10px}
+td{padding:10px;border-bottom:1px solid #0000000a}
+tbody tr:hover,table tr:hover{background:#fbf7f1}
+.kpi .v,.tot,.ocard .big{font-variant-numeric:tabular-nums;letter-spacing:-.3px}
+.pos{gap:16px}.pos>.card{border:0;padding:16px}
+.prods{gap:12px}
+.prod{border:1px solid #00000010;border-radius:14px;padding:14px 10px;min-height:92px;box-shadow:0 1px 2px #2b211809;display:flex;flex-direction:column;justify-content:center;gap:2px;transition:box-shadow .12s,border-color .12s,transform .06s}
+.prod:hover{border-color:#0f5c5540;box-shadow:var(--sh)}
+.prod:active{transform:scale(.98)}
+.prod b{font-size:14.5px;font-weight:600}
+.ocard{border:1px solid #00000010;border-radius:var(--r);padding:14px;box-shadow:var(--sh);gap:8px}
+.ocard .big{font-size:28px}
+.ocard li{font-size:14px;padding:3px 0}
+.tchips .btn{border-radius:10px;min-height:38px}
+.seg button{border-radius:11px;padding:9px 16px;min-height:40px;box-shadow:0 1px 2px #2b211809}
+.seg button.on{box-shadow:0 3px 10px -5px #0f5c55}
+.modal{background:#2b21184d;backdrop-filter:blur(2px)}
+.modal>div{border-radius:18px;padding:22px;border:1px solid #00000010;box-shadow:var(--sh2)}
+.login{max-width:380px;margin:10vh auto;border-radius:20px;padding:24px;box-shadow:var(--sh2)}
+/* ---------- manager surfaces ---------- */
+.grid{gap:16px}
+.g4{grid-template-columns:repeat(auto-fit,minmax(285px,1fr))}
+.g2{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
+.card.kpi{padding:16px 18px;display:flex;flex-direction:column;gap:2px}
+.card.kpi .l{font-size:12.5px;color:var(--mut);font-weight:500}
+.card.kpi .v{font-size:25px;font-weight:680;letter-spacing:-.6px;line-height:1.2;margin:2px 0;word-break:break-word}
+.card.kpi .v.neg,.card.kpi.neg .v{color:var(--bad)}
+.bar{height:9px;border-radius:99px;background:linear-gradient(90deg,var(--acc),#2f8a7f);min-width:3px}
+th{background:#faf7f2;border-bottom:1px solid var(--line)}
+table tr:last-child td{border-bottom:0}
+.tag{border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600}
+.seg{display:inline-flex;gap:4px;background:#efe7db;padding:4px;border-radius:14px;margin-bottom:0}
+.seg button{border:0;background:transparent;box-shadow:none;padding:8px 16px;min-height:36px}
+.seg button:hover{background:#ffffff80}
+.seg button.on{background:#fff;color:var(--acc);box-shadow:0 1px 3px #0000001f}
+.row{gap:8px}
+.lbar{height:9px;border-radius:99px;background:#e8e0d2;overflow:hidden;margin:10px 0 6px}
+.lbar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,var(--acc),#2f8a7f);transition:width .3s}
+.lbar>i.warn{background:linear-gradient(90deg,#b07a12,#d9a133)}
+.lbar>i.bad{background:linear-gradient(90deg,#9d2b22,#c4443a)}
+@media print{body{background:#fff!important}}
+.floor{display:grid;gap:14px}
+#main .floor{grid-template-columns:repeat(4,250px);justify-content:center}
+.modal .floor{grid-template-columns:repeat(4,250px);justify-content:center}
+.modal>div.wide{max-width:1120px}
+.tbl{border:2px solid var(--line);border-radius:14px;padding:18px 12px;cursor:pointer;text-align:center;background:#fff;transition:transform .06s}
+
+.floor .tbl{width:250px;height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 12px}
+.tbl:hover{transform:translateY(-1px)}
+.tbl.free{border-style:dashed}
+.tbl.busy{border-color:var(--bad);background:#fff6f3}
+.tbl.off{opacity:.45}
+.tname{font-size:32px;font-weight:700;line-height:1.1}
+.ttot{font-size:22px;font-weight:700;color:var(--bad);margin-top:4px}
+.tfree{color:var(--ok);font-weight:700;font-size:18px;margin-top:6px}
+.tmeta{font-size:13.5px;color:var(--mut);margin-top:3px}
+.badge{background:#eef6f4;color:var(--acc);border-radius:8px;padding:2px 8px;font-weight:700}
+</style></head><body>
+<div id="printarea"></div><div id="app"></div>
 <script>
 const TX={
 ar:{app:"نظام إدارة الكافيه",login:"تسجيل الدخول",user:"اسم المستخدم",pass:"كلمة المرور",enter:"دخول",bad_login:"بيانات الدخول غير صحيحة",too_many:"محاولات كثيرة، انتظر دقيقة",
@@ -65,56 +184,535 @@ default_warn:"Default passwords are still active. Change them in Settings > Chan
 newitem:"New item",newprod:"New product",by_user:"By cashier",moves:"Stock movements",kind:"Type",purchase:"Purchase",sale:"Sale",adjust:"Adjust",addline:"Add ingredient",kg:"kg",g:"g",l:"litre",ml:"ml",pcs:"pcs",
 cost_total:"Total amount paid",expcat:"Category",amount:"Amount",users:"Users",shifts:"Sign-in sessions",newuser:"New user",sales_count:"Sales",cost_unit:"Unit cost",est:"Estimates",dinein:"Dine-in",takeaway:"Takeaway",drawer:"Drawer",drawer_open:"Opening cash",drawer_close:"Closing count",expected:"Expected",diff:"Difference",cash_sales:"Cash sales"}};
 let S={user:null,cfg:{cafe_name:"Cafe",currency:"EGP",lang:"ar"},tab:"pos",cart:[],lang:localStorage.lang||"ar"};
+Object.assign(TX.ar,{table:"ترابيزة",order_no:"أوردر",waiting:"الانتظار",new_order:"طلب جديد",no_orders:"مفيش أوردرات في الانتظار",edit:"تعديل",print:"طباعة",note:"ملاحظة",
+ save_print:"حفظ واطبع ورقة الويتر",save_only:"حفظ بدون طباعة",reprint_slip:"إعادة طباعة البون",save_first:"احفظ الأوردر الأول",tendered:"المستلم",change:"الباقي",exact:"بالظبط",confirm_pay:"تأكيد الدفع",paid:"مدفوع",paid_btn:"تم الدفع",
+ pay_history:"سجل الدفع",items:"الأصناف",shift:"الشيفت",shift_close:"قفل الشيفت",drawer_count:"الكاش اللي في الدرج",owner_count:"عدّ الأونر",leave_empty:"سيبه فاضي",
+ close_print:"اقفل واطبع",float_first:"حدد العهدة الأول",float_help:"اكتب الكاش اللي في الدرج قبل أول أوردر، عشان رقم الدرج في الآخر يبقى ليه معنى.",
+ pill_off:"السحابة متوقفة",pill_offline:"غير متصل",pill_online:"متصل",pill_auth:"حساب الجهاز غلط",pill_wait:"جارٍ الاتصال",pill_pending:"بانتظار",snap_error:"نسخة السحابة",must_change:"غيّر كلمة المرور",must_change_help:"كلمة المرور الافتراضية ممنوعة. اكتب كلمة المرور الحالية وكلمة جديدة (6 حروف على الأقل) قبل ما تبدأ البيع.",shift_closed:"الشيفت اتقفل",shift_closed_help:"الإيصال اتطبع. اعمل خروج من فوق، وأي دخول جديد يبدأ شيفت جديد بعهدة جديدة.",reprint:"إعادة طباعة الإيصال",undo:"تراجع",undo_confirm:"ترجع الدفع؟ الأوردر هيرجع للانتظار والدفع هيتشال من الشيفت.",undone:"مرتجع",voided_total:"الملغي",opening:"عهدة البداية",
+ net_sales:"صافي المبيعات",counted:"اللي في الدرج",diff:"الفرق",no_table:"اكتب رقم الترابيزة",slip_title:"طلب — ورقة الويتر",slip_addition:"إضافة على طلب — ورقة الويتر",
+ slip_foot:"بدون أسعار",slip_add_foot:"إضافة · نفس رقم الأوردر",slip_close_foot:"إجمالي اليوم بدون تفاصيل",logout_hint:"اطبع الإيصال، وبعد ما تخلص اضغط خروج من فوق.",
+ open_orders_first:"فيه {n} أوردر لسه في الانتظار — اقفلهم الأول.",restore:"رجّع نسخة",restore_confirm:"هيتم استبدال كل بيانات الجهاز بالملف ده. متأكد؟",restored:"النسخة اترجعت — إعادة تحميل",bad_file:"الملف مش نسخة احتياطية صالحة"});
+Object.assign(TX.en,{table:"Table",order_no:"Order",waiting:"Waiting",new_order:"New order",no_orders:"No orders waiting",edit:"Edit",print:"Print",note:"Note",
+ save_print:"Save and print the waiter slip",save_only:"Save without printing",reprint_slip:"Reprint the slip",save_first:"Save the order first",tendered:"Tendered",change:"Change",exact:"Exact",confirm_pay:"Confirm payment",paid:"Paid",paid_btn:"Paid",
+ pay_history:"Payment history",items:"Items",shift:"Shift",shift_close:"Close shift",drawer_count:"Cash counted in the drawer",owner_count:"Owner count",leave_empty:"leave empty",
+ close_print:"Close and print",float_first:"Set the opening float first",float_help:"Enter the cash already in the drawer before the first order, so the closing figure means something.",
+ pill_off:"Cloud off",pill_offline:"Offline",pill_online:"Online",pill_auth:"Device login failed",pill_wait:"Connecting",pill_pending:"waiting",snap_error:"Cloud copy",must_change:"Change the password",must_change_help:"The default password is blocked. Enter the current password and a new one (6 characters or more) before selling.",shift_closed:"Shift closed",shift_closed_help:"The receipt is printed. Sign out from the top bar; the next sign-in starts a new shift with a new float.",reprint:"Reprint receipt",undo:"Undo",undo_confirm:"Undo this payment? The order goes back to waiting and the payment leaves the shift.",undone:"Undone",voided_total:"Voided",opening:"Opening float",
+ net_sales:"Net sales",counted:"Counted",diff:"Difference",no_table:"Enter the table number",slip_title:"Order — waiter slip",slip_addition:"Addition — waiter slip",
+ slip_foot:"no prices",slip_add_foot:"addition · same order number",slip_close_foot:"today's total, no detail",logout_hint:"Print the receipt, then sign out from the top bar when you are done.",
+ open_orders_first:"{n} orders are still waiting — close them first.",restore:"Restore a backup",restore_confirm:"Every record on this device will be replaced by this file. Sure?",restored:"Backup restored — reloading",bad_file:"That file is not a valid backup"});
+Object.assign(TX.ar,{lic:"الترخيص",lic_ok:"ساري",lic_machine:"كود الجهاز",lic_exp:"ينتهي في",lic_show:"إظهار كود الاستعادة",lic_note:"الكود ده هو الطريقة الوحيدة لفتح البيانات لو الجهاز اتعمله ويندوز جديد أو اتغير. احفظه بره الجهاز: اطبعه أو حطه على موبايل أو فلاشة. الملف موجود كمان جنب البرنامج باسم RECOVERY-CODE-cafe.txt.",lic_enc:"البيانات مشفرة",lic_noenc:"البيانات مشفرة لأ",lic_noenc_note:"النسخة دي اتبنت على بايثون من غير مكتبة التشفير، فالبيانات متخزنة في ملف عادي مش مشفر. لو محتاج التشفير، لازم نسخة مبنية على بايثون 3.10 إلى 3.14."});
+Object.assign(TX.en,{lic:"License",lic_ok:"active",lic_machine:"Machine code",lic_exp:"Expires",lic_show:"Show recovery code",lic_note:"This code is the only way to open the data if Windows is reinstalled or the computer is replaced. Keep it off the machine: print it, or store it on a phone or a USB stick. The same code is in RECOVERY-CODE-cafe.txt next to the program.",lic_enc:"database encrypted",lic_noenc:"NOT encrypted",lic_noenc_note:"This build was made on a Python without the encryption library, so the database is a normal unencrypted file. For encryption, build on Python 3.10 to 3.14."});
+Object.assign(TX.ar,{floor:"الترابيزات",busy:"مشغولة",free:"فاضية",seats:"كرسي",itm:"صنف",takeaway_help:"الطلب اللي مش على ترابيزة: اسم أو رقم تكتبه على البون.",loose_orders:"أوردرات بدون ترابيزة",tables_edit:"تعديل الترابيزات",add_table:"ترابيزة جديدة",table_name:"اسم أو رقم الترابيزة",move:"نقل",move_help:"اختار ترابيزة فاضية.",merge:"دمج",merge_help:"الطلبات هتتجمع في الأوردر اللي تختاره، والأوردر التاني هيتقفل كمدموج.",moved:"اتنقل",merged:"اتدمج في",no_free_tables:"مفيش ترابيزة فاضية",no_other_tables:"مفيش أوردر تاني مفتوح",no_tables:"مفيش ترابيزات متعرفة",pay_now:"دفع",slip:"بون الويتر",name_on_ticket:"الاسم على البون",next:"التالي",table_busy:"الترابيزة عليها أوردر مفتوح",name_taken:"الاسم ده مستخدم"})
+Object.assign(TX.en,{floor:"Tables",busy:"busy",free:"free",seats:"seats",itm:"item",takeaway_help:"An order that is not on a table: a name or number for the slip.",loose_orders:"Orders with no table",tables_edit:"Edit the tables",add_table:"New table",table_name:"Table name or number",move:"Move",move_help:"Pick a free table.",merge:"Merge",merge_help:"The lines join the order you pick, and this order closes as merged.",moved:"moved",merged:"merged into",no_free_tables:"No free table",no_other_tables:"No other open order",no_tables:"No tables defined",pay_now:"Pay",slip:"Waiter slip",name_on_ticket:"Name on the slip",next:"Next",table_busy:"That table already has an open order",name_taken:"That name is already used"})
+Object.assign(TX.ar,{receipt:"إيصال العميل",receipt_title:"إيصال العميل",receipt_foot:"شكراً لزيارتكم",item:"الصنف",price:"السعر",amount:"القيمة",
+ pin_login:"دخول بالرقم السري",pass_login:"دخول بكلمة المرور",pin:"رقم سري (PIN)",pin_hint:"4 إلى 6 أرقام",enter_pin:"اكتب الرقم السري",pin_set:"متظبط",pin_note:"لو حطيت رقم سري، كلمة المرور بتتلغي",
+ pin_wrong:"الرقم السري غلط",bad_pin:"الرقم السري لازم 4 إلى 6 أرقام",backup_dir:"مكان النسخ التلقائية",backup_count:"عدد النسخ",backups:"النسخ الاحتياطي",
+ days:"يوم",lic_expired:"منتهي",lic_left:"باقي",lic_renew:"تجديد أو تغيير الترخيص",lic_paste:"الصق كود الترخيص الجديد (CM1-...) أو ملف license.json هنا",lic_code:"كود",lic_started:"بدأ",lic_no_lic:"مفيش ترخيص",lic_wrong_pc:"كود جهاز تاني",lic_bad_code:"كود مش صح",lic_key_missing:"مفتاح القاعدة مش موجود",lic_install:"تفعيل الترخيص",bad_code:"الكود ناقص أو فيه حرف غلط. انسخه كله تاني.",bad_signature:"الكود مش مطابق لمفتاح البرنامج: اتنسخ غلط أو اتعمل بمفتاح تاني.",no_public_key:"النسخة دي اتبنت من غير مفتاح الترخيص، فمش بتقبل أي كود. محتاجة نسخة جديدة من صاحب البرنامج.",bad_license:"الملف مش سليم.",wrong_machine:"الكود ده لجهاز تاني.",bad_signature:"الملف اتغيّر أو مش سليم.",key_missing:"مفتاح قاعدة البيانات مش موجود.",expired:"الترخيص منتهي."});
+Object.assign(TX.en,{receipt:"Customer receipt",receipt_title:"Customer receipt",receipt_foot:"Thank you",item:"Item",price:"Price",amount:"Amount",
+ pin_login:"Sign in with a PIN",pass_login:"Sign in with a password",pin:"PIN",pin_hint:"4 to 6 digits",enter_pin:"Enter the PIN",pin_set:"set",pin_note:"setting a PIN removes the password",
+ pin_wrong:"Wrong PIN",bad_pin:"The PIN must be 4 to 6 digits",backup_dir:"Automatic backups folder",backup_count:"copies",backups:"Backups",
+ days:"days",lic_expired:"expired",lic_left:"left",lic_renew:"Renew or replace the license",lic_paste:"Paste the new license code (CM1-...) or license file here",lic_code:"code",lic_started:"started",lic_no_lic:"no license",lic_wrong_pc:"other computer",lic_bad_code:"wrong code",lic_key_missing:"database key missing",lic_install:"Activate the license",bad_code:"The code is incomplete or has a wrong character. Copy all of it again.",bad_signature:"That code does not match this program's key: copied wrong, or made with another key.",no_public_key:"This build was made without the license key inside it, so it accepts no code. It needs a new build from the owner.",bad_license:"That file is not valid.",wrong_machine:"That code is for another computer.",bad_signature:"That file was changed.",key_missing:"The database key is missing.",expired:"The license has expired."});
 const t=k=>(TX[S.lang][k]??k);
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=s=>document.querySelector(s);
-const money=v=>(Math.round((+v||0)*100)/100).toLocaleString(S.lang==="ar"?"ar-EG":"en-US",{minimumFractionDigits:0,maximumFractionDigits:2})+" "+S.cfg.currency;
+const money=v=>(Math.round((+v||0)*100)/100).toLocaleString("en-US",{minimumFractionDigits:0,maximumFractionDigits:2})+" "+S.cfg.currency;
 const fnum=v=>(Math.round((+v||0)*100)/100).toLocaleString("en-US");
 const dur=m=>m>=60?Math.floor(m/60)+" "+t("hr")+" "+(m%60)+" "+t("min_u"):m+" "+t("min_u");
 const stk=(v,u)=>u==="g"?(v>=1000?fnum(v/1000)+" "+t("kg"):fnum(v)+" "+t("g")):u==="ml"?(v>=1000?fnum(v/1000)+" "+t("l"):fnum(v)+" "+t("ml")):fnum(v)+" "+t("pcs");
 async function api(n,d={}){const r=await fetch("/api/"+n,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
- let j={};try{j=await r.json()}catch(e){} if(r.status===401&&n!=="login"){S.user=null;render();throw new Error("auth")}
+ let j={};try{j=await r.json()}catch(e){} if(r.status===401&&n!=="login"&&n!=="login_pin"){S.user=null;render();throw new Error("auth")}
  if(!r.ok)throw new Error(j.error||"server");return j}
 function toast(m){alert(m)}
 function errmsg(e){const m=e.message||"";return m.startsWith("short:")?t("short")+m.slice(6):t(m)}
-function modal(html,onOpen){const m=document.createElement("div");m.className="modal";m.innerHTML="<div>"+html+"</div>";m.addEventListener("mousedown",e=>{if(e.target===m)m.remove()});document.body.appendChild(m);m.close=()=>m.remove();onOpen&&onOpen(m);return m}
+function modal(html,onOpen,locked){const m=document.createElement("div");m.className="modal";m.innerHTML="<div>"+html+"</div>";if(!locked)m.addEventListener("mousedown",e=>{if(e.target===m)m.remove()});document.body.appendChild(m);m.close=()=>m.remove();onOpen&&onOpen(m);return m}
 function setLang(l){S.lang=l;localStorage.lang=l;document.documentElement.lang=l;document.documentElement.dir=l==="ar"?"rtl":"ltr";render()}
 
 async function boot(){try{S.cfg=await api("settings_public");}catch(e){}
  try{S.user=await api("me")}catch(e){S.user=null}
  if(!localStorage.lang&&S.cfg.lang)S.lang=S.cfg.lang; setLang(S.lang)}
 function render(){S.gen=(S.gen||0)+1;document.title=S.cfg.cafe_name||"Cafe";
- if(!S.user){$("#app").innerHTML=`<div class="card login"><h2>${E(S.cfg.cafe_name)}</h2><label>${t("user")}</label><input id="lu" autofocus dir="ltr" autocomplete="username" autocapitalize="off" style="width:100%"><label>${t("pass")}</label><input id="lp" type="password" dir="ltr" autocomplete="current-password" style="width:100%"><p class="err" id="le"></p><button class="btn" style="width:100%" id="lb">${t("enter")}</button><p><button class="hb" style="background:#eadfce;color:#000" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"English":"عربي"}</button></p></div>`;
+ if(!S.user){$("#app").innerHTML=`<div class="card login"><h2>${E(S.cfg.cafe_name)}</h2><label>${t("user")}</label><input id="lu" autofocus dir="ltr" autocomplete="username" autocapitalize="off" style="width:100%"><label>${t("pass")}</label><input id="lp" type="password" dir="ltr" autocomplete="current-password" style="width:100%"><p class="err" id="le"></p><button class="btn" style="width:100%" id="lb">${t("enter")}</button>${(S.cfg.pin_users||[]).length?`<div style="margin-top:14px;border-top:1px solid var(--line);padding-top:10px"><div class="mut" style="font-size:13px;margin-bottom:6px">${t("pin_login")}</div><div class="row">${S.cfg.pin_users.map(p=>`<button class="btn sec sm" onclick="pinPad(${p.id})">${E(p.name)}</button>`).join("")}</div></div>`:""}
+<p><button class="hb" style="background:#eadfce;color:#000" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"English":"عربي"}</button></p></div>`;
   const go=async()=>{try{S.user=await api("login",{username:$("#lu").value.trim(),password:$("#lp").value});S.defpw=["admin123","cashier123"].includes($("#lp").value);S.tab=S.user.role==="admin"?"dash":"pos";S.cart=[];render()}catch(e){$("#le").textContent=t(e.message)}};
   $("#lb").onclick=go;$("#lp").onkeydown=e=>{if(e.key==="Enter")go()};return}
  const adm=S.user.role==="admin";
  const tabs=(adm?["dash"]:[]).concat(["pos","stock"],adm?["products","sales","expenses","staff","log"]:["sales"],["settings"]);
- $("#app").innerHTML=`<header class="noprint"><h1>☕ ${E(S.cfg.cafe_name)}</h1><nav>${tabs.map(x=>`<button class="${S.tab===x?"on":""}" onclick="S.tab='${x}';render()">${t(x)}</button>`).join("")}</nav><span>${E(S.user.name)} (${adm?t("admin"):t("cashier")})</span><button class="hb" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"EN":"عربي"}</button><button class="hb" onclick="logout()">${t("out")}</button></header><main id="main"></main>`;
- V[S.tab]()}
-async function logout(){try{await api("logout")}catch(e){}S.user=null;render()}
+ $("#app").innerHTML=`<header class="noprint"><h1>☕ ${E(S.cfg.cafe_name)}</h1><nav>${tabs.map(x=>`<button class="${S.tab===x?"on":""}" onclick="S.tab='${x}';render()">${t(x)}</button>`).join("")}</nav><span class="pill" id="pill"></span><span>${E(S.user.name)} (${adm?t("admin"):t("cashier")})</span><button class="hb" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"EN":"عربي"}</button><button class="hb" onclick="logout()">${t("out")}</button></header><main id="main"></main>`;
+ pillTick();
+ if(S.user.pw_default){if(!document.querySelector("#fpm"))forcePasswordChange();return}
+ V[S.tab]();pillTick();offerTick()}
+
+async function offerTick(){
+ if(!S.user||S.user.role!=="admin")return;
+ if(S.offer===undefined){                       /* asked once, then reused, so the banner does not blink on every redraw */
+  const G=S.gen;let got;try{got=await api("restore_offer")}catch(e){return}
+  if(G!==S.gen)return;S.offer=got&&got.offer?got:false}
+ if(!S.offer)return;
+ const o=S.offer;
+ const main=document.querySelector("#main");const app=document.querySelector("#app");
+ if(!main||!app||document.querySelector("#offb"))return;
+ const ar=S.lang!=="en";
+ const d=document.createElement("div");d.id="offb";d.className="card";d.style.border="2px solid #b3261e";
+ d.innerHTML=`<p style="margin:0 0 6px"><b>${ar?"فيه نسخة احتياطية من":"There is a backup from"} ${E(o.when)}</b> · ${ar?"عدد النسخ":"copies"}: ${o.count}</p><p class="mut" style="margin:0 0 8px;word-break:break-all">${E(o.path)}</p><p style="margin:0 0 10px">${ar?"المحل فاضي في الفولدر ده. لو ده نفس المحل، اضغط استعادة وبيانات الشغل القديم هترجع.":"This shop is empty in this folder. If this is the same shop, restore the newest copy and the old work comes back."}</p><button class="btn" id="offgo">${ar?"استعادة النسخة":"Restore this copy"}</button>`;
+ app.insertBefore(d,main);          /* outside #main: a dashboard refresh must not wipe it */
+ document.querySelector("#offgo").onclick=async()=>{
+  const b=document.querySelector("#offgo");b.disabled=true;b.textContent=ar?"بيستعيد...":"Restoring...";
+  try{await api("restore_snapshot",{name:o.name});S.offer=false;location.reload()}
+  catch(e){b.disabled=false;b.textContent=ar?"استعادة النسخة":"Restore this copy";d.insertAdjacentHTML("beforeend",`<p class="bad" style="margin:8px 0 0">${E(errmsg(e))}</p>`)}
+ };
+}
+
+async function pillTick(){
+ if(!S.user)return;
+ let s;try{s=await api("sync_status")}catch(e){return}
+ const el=document.querySelector("#pill");if(!el)return;
+ const n=s.pending||0, wait=t("pill_pending")+" "+n;
+ let cls="off",txt=t("pill_off");
+ if(s.has_pw&&s.on){
+  if(s.auth_error){cls="bad";txt=t("pill_auth")}
+  else if(s.online===false){cls="warn";txt=t("pill_offline")+(n?" · "+wait:"")}
+  else if(s.online===null){cls="off";txt=t("pill_wait")}
+  else{cls="ok";txt=t("pill_online")+" · "+E(String(s.last_ok||"").slice(11,16))+(n?" · "+wait:"")}
+ }
+ el.className="pill "+cls;el.textContent=txt;
+ el.title=[s.last_error||"",s.snapshot_error?t("snap_error")+": "+s.snapshot_error:""].filter(Boolean).join(" | ");
+}
+setInterval(()=>{if(S.user)pillTick()},20000);
+
+function forcePasswordChange(){
+ const m=modal(`<h3>${t("must_change")}</h3><p class="mut">${t("must_change_help")}</p>
+   <label>${t("oldpass")}</label><input id="fo" type="password" dir="ltr" autocomplete="current-password" style="width:100%">
+   <label>${t("newpass")}</label><input id="fn" type="password" dir="ltr" autocomplete="new-password" style="width:100%">
+   <p class="err" id="fe"></p>
+   <div class="row"><button class="btn sec" style="flex:1" onclick="logout()">${t("out")}</button>
+   <button class="btn" style="flex:1" id="fk">${t("save")}</button></div>`,null,true);
+ m.id="fpm";
+ const go=async()=>{
+  try{await api("change_password",{old:m.querySelector("#fo").value,new:m.querySelector("#fn").value});
+   S.user.pw_default=0;S.defpw=false;m.remove();toast(t("saved"));render()}
+  catch(e){m.querySelector("#fe").textContent=t(e.message||"bad_password")}
+ };
+ m.querySelector("#fk").onclick=go;
+ m.querySelector("#fn").onkeydown=e=>{if(e.key==="Enter")go()};
+}
+
+async function logout(){try{await api("logout")}catch(e){}S.user=null;try{S.cfg=await api("settings_public")}catch(e){}render()}
 const V={};
-/* ---------- POS ---------- */
-V.pos=async()=>{const G=S.gen;const prods=await api("products");S.prods=prods;const cats=[...new Set(prods.map(p=>p.category))];
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="pos"><div><div class="row" style="margin-bottom:10px"><input id="q" placeholder="🔍" style="flex:1"><select id="cat"><option value="">*</option>${cats.map(c=>`<option>${E(c)}</option>`).join("")}</select></div><div class="prods" id="pl"></div></div>
- <div class="card"><h3 style="margin-top:0">${t("cart")}</h3><div id="cart"></div></div></div>`;
- const draw=()=>{const q=$("#q").value.toLowerCase(),c=$("#cat").value;$("#pl").innerHTML=prods.filter(p=>(!c||p.category===c)&&p.name.toLowerCase().includes(q)).map(p=>`<div class="prod ${p.can_make===0?"out":""}" onclick="addCart(${p.id})"><b>${E(p.name)}</b><div>${money(p.price)}</div>${p.can_make!=null?`<small>${t("can")} ${p.can_make}</small>`:""}</div>`).join("")};
- $("#q").oninput=draw;$("#cat").onchange=draw;draw();drawCart()};
-function addCart(id){const l=S.cart.find(x=>x.id===id);l?l.qty++:S.cart.push({id,qty:1});drawCart()}
-function cartTotals(){let sub=0;S.cart.forEach(l=>{l.p=S.prods.find(p=>p.id===l.id);sub+=l.p.price*l.qty});const d=Math.min(Math.max(+S.disc||0,0),sub);return{sub,d,total:sub-d}}
-function drawCart(){const el=$("#cart");if(!el)return;const T=cartTotals();
- el.innerHTML=`<table class="pos-cart">${S.cart.map((l,i)=>`<tr><td>${E(l.p.name)}</td><td><input type="number" min="1" value="${l.qty}" onchange="S.cart[${i}].qty=Math.max(1,+this.value||1);drawCart()"></td><td>${money(l.p.price*l.qty)}</td><td><button class="btn sm bad" onclick="S.cart.splice(${i},1);drawCart()">✕</button></td></tr>`).join("")||`<tr><td class="mut">${t("empty_cart")}</td></tr>`}</table>
- <div class="row" style="margin:10px 0"><span>${t("discount")}</span><input id="disc" type="number" min="0" value="${S.disc||""}" style="width:90px" onchange="S.disc=this.value;drawCart()"></div>
- <div class="tot">${t("total")}: ${money(T.total)}</div>
- <div class="row" style="margin:10px 0">${["dinein","takeaway"].map(m=>`<label style="margin:0"><input type="radio" name="ot" ${(S.ot||"dinein")===m?"checked":""} onchange="S.ot='${m}'"> ${t(m)}</label>`).join("")}<button class="btn sm sec" style="margin-inline-start:auto" onclick="drawerForm()">${t("drawer")}</button></div><div class="row" style="margin:10px 0">${["cash","card","wallet"].map(m=>`<label style="margin:0"><input type="radio" name="m" value="${m}" ${(S.method||"cash")===m?"checked":""} onchange="S.method='${m}'"> ${t(m)}</label>`).join("")}</div>
- <button class="btn big" onclick="pay()" ${S.cart.length?"":"disabled"}>${t("pay")}</button><button class="btn sec" style="margin-top:8px;width:100%" onclick="S.cart=[];S.disc='';drawCart()">${t("clear")}</button>`}
-async function pay(force){const body={items:S.cart.map(l=>({id:l.id,qty:l.qty})),discount:S.disc,method:S.method||"cash",order_type:S.ot||"dinein",force};
- const snap=S.cart.map(l=>({name:l.p.name,qty:l.qty,price:l.p.price}));
- try{const r=await api("sale",body);S.cart=[];S.disc="";
-  toast(t("sold")+" #"+r.id+" · "+money(r.total));
-  V.pos()}catch(e){if((e.message||"").startsWith("short:")){if(confirm(t("force").replace("{x}",e.message.slice(6))))pay(true)}else toast(errmsg(e))}}
-async function drawerForm(){const d=await api("drawer_get");
- const m=modal(`<h3>${t("drawer")}</h3><label>${t("drawer_open")}</label><div class="row"><input id="o" type="number" step="any" value="${d.open??""}"><button class="btn" id="bo">${t("save")}</button></div><label>${t("drawer_close")}</label><div class="row"><input id="c" type="number" step="any" value="${d.close??""}"><button class="btn" id="bc">${t("save")}</button></div><p><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></p>`);
- m.querySelector("#bo").onclick=async()=>{await api("drawer_set",{kind:"open",amount:$("#o").value});toast(t("saved"))};m.querySelector("#bc").onclick=async()=>{await api("drawer_set",{kind:"close",amount:$("#c").value});toast(t("saved"))}}
+/* ---------- Cashier: waiting board, order builder, payment, shift ---------- */
+const POS={seg:"wait",build:null,cat:"",askedFloat:false};
+let LASTSLIP="";
+
+function payListHTML(os){
+  if(!os.length)return `<div class="card mut">${t("no_orders")}</div>`;
+  return `<div class="card">${os.map(o=>`<div class="row" style="border-bottom:1px solid var(--line);padding:9px 0">
+    <b style="min-width:66px;font-size:17px">#${o.no}</b><span class="mut">${t("table")} ${E(o.table_no)}</span>
+    <span class="mut" style="flex:1;font-size:13px">${o.items.map(i=>E(i.name)+"×"+i.qty).join("، ")}</span>
+    <b style="font-size:18px">${money(o.total)}</b>
+    <button class="btn" onclick="payForm(${o.id})">${t("paid_btn")}</button></div>`).join("")}</div>`;
+}
+
+function orderCardHTML(o){
+  return `<div class="ocard">
+    <div class="top"><div><div class="mut" style="font-size:12px">${t("table")}</div><div class="big">${E(o.table_no)}</div></div>
+      <div style="text-align:end"><div class="mut" style="font-size:12px">${t("order_no")}</div><div class="big">#${o.no}</div></div></div>
+    <div class="mut" style="font-size:12px">${E(String(o.opened).slice(11,16))} · ${E(o.opened_by)}</div>
+    <ul>${o.items.map(i=>`<li><span>${E(i.name)}</span><span class="mut">× ${i.qty}</span></li>`).join("")}</ul>
+    ${o.note?`<div class="tag" style="background:#f4ece2">${t("note")}: ${E(o.note)}</div>`:""}
+    <div class="row" style="margin-top:auto;border-top:1px solid var(--line);padding-top:10px;gap:6px">
+      <b style="font-size:20px;margin-inline-end:auto">${money(o.total)}</b>
+      <button class="btn sm sec" onclick="editOrder(${o.id})">${t("edit")}</button>
+      <button class="btn sm sec" onclick="reprint(${o.id})">${t("print")}</button>
+      <button class="btn sm sec" onclick="customerReceipt(${o.id})">${t("receipt")}</button>
+      <button class="btn sm" onclick="payForm(${o.id})">${t("pay")}</button>
+      <button class="btn sm bad" onclick="voidOrder(${o.id})">${t("void")}</button></div></div>`;
+}
+
+V.pos=async()=>{
+  if(POS.build)return buildView();
+  const G=S.gen;
+  let floor=null,orders=[],sum=null;
+  try{floor=await api("tables")}catch(e){}
+  try{orders=await api("orders")}catch(e){}
+  try{sum=await api("shift_summary")}catch(e){}
+  if(G!==S.gen)return;
+  S.floor=floor;S.orders=orders;S.sum=sum;
+  $("#main").innerHTML=`
+   <div class="card" style="display:flex;gap:18px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+     <div><div class="mut" style="font-size:12px">${t("shift")}</div><b>${E(S.user.name)}</b></div>
+     <div><div class="mut" style="font-size:12px">${t("opening")}</div><b>${sum&&sum.open!=null?money(sum.open):"—"}</b></div>
+     <div><div class="mut" style="font-size:12px">${t("net_sales")}</div><b>${sum?money(sum.net):"—"}</b></div>
+     <div><div class="mut" style="font-size:12px">${t("expected")}</div><b>${sum&&sum.expected!=null?money(sum.expected):"—"}</b></div>
+     <div class="row" style="margin-inline-start:auto">${sum&&sum.counted!=null?"":`
+       <button class="btn sec" onclick="floatForm()">${t("drawer")}</button>
+       <button class="btn sec" onclick="closeForm()">${t("shift_close")}</button>`}</div></div>
+   ${sum&&sum.open==null?`<div class="card" style="border-color:var(--acc2)"><b>${t("float_first")}</b><p class="mut" style="margin:6px 0 10px">${t("float_help")}</p><button class="btn" onclick="floatForm()">${t("drawer_open")}</button></div>`:""}
+   ${posFloor(floor,sum)}`;
+  if(sum&&sum.open==null&&!POS.askedFloat){POS.askedFloat=true;floatForm()}
+};
+
+function posFloor(fl,sum){
+  if(sum&&sum.counted!=null){
+    return `<div class="card" style="border-color:var(--acc2)"><b>${t("shift_closed")}</b>
+      <p class="mut" style="margin:6px 0 12px">${t("shift_closed_help")}</p>
+      <div class="row"><button class="btn sec" onclick="reprintClose()">${t("reprint")}</button>
+      <button class="btn" onclick="logout()">${t("out")}</button></div></div>`;
+  }
+  const tables=(fl&&fl.tables)||[],loose=(fl&&fl.open)||[];
+  const busy=tables.filter(x=>x.order).length;
+  const total=loose.reduce((a,o)=>a+o.total,0);
+  return `<div class="card">
+    <div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px">
+      <b style="margin-inline-end:auto">${t("floor")} · ${t("busy")} ${busy}/${tables.length}</b>
+      <button class="btn sm sec" onclick="looseForm()">${t("takeaway")} (${loose.length})${loose.length?" · "+money(total):""}</button>
+      <button class="btn sm sec" onclick="openOrdersForm()">${t("waiting")} (${(S.orders||[]).length})</button>
+      ${S.user.role==="admin"?`<button class="btn sm sec" onclick="tablesForm()">${t("tables_edit")}</button>`:""}
+    </div>
+    <div class="floor">${tables.map(tableCard).join("")||`<div class="mut">${t("no_tables")}</div>`}</div></div>
+    ${loose.length?`<div class="card"><h3 style="margin-top:0">${t("loose_orders")}</h3>
+      <div class="oboard">${loose.map(looseCard).join("")}</div></div>`:""}`;
+}
+
+function tableCard(x){
+  const o=x.order;
+  return `<div class="tbl ${o?"busy":"free"}" onclick="${o?`editOrder(${o.id})`:`openTable(${x.id})`}">
+    <div class="tname">${E(x.name)}</div>
+    ${o?`<div class="ttot">${money(o.total)}</div>
+      <div class="tmeta">${o.qty} ${t("itm")} · ${E(String(o.opened||"").slice(11,16))}</div>
+      <div class="tmeta">${E(o.by||"")}</div>`
+    :`<div class="tfree">${t("free")}</div><div class="tmeta">${x.seats?x.seats+" "+t("seats"):""}</div>`}</div>`;
+}
+function looseCard(o){
+  return `<div class="ocard" style="cursor:pointer" onclick="editOrder(${o.id})">
+    <div class="top"><b>#${o.no}</b><span class="mut">${E(String(o.opened||"").slice(11,16))}</span></div>
+    <div><b>${E(o.table||t("takeaway"))}</b></div>
+    <div class="mut">${o.qty} ${t("itm")} · ${E(o.by||"")}</div>
+    <div class="big">${money(o.total)}</div></div>`;
+}
+function openTable(id){
+  const x=((S.floor||{}).tables||[]).find(y=>y.id===id);if(!x)return;
+  POS.build={id:null,no:null,table:x.name,table_id:x.id,note:"",items:[]};POS.cat="";V.pos();
+}
+function newOrder(table){
+  POS.build={id:null,no:null,table:table||"",table_id:null,note:"",items:[]};POS.cat="";V.pos();
+}
+function looseForm(){
+  const m=modal(`<h3>${t("takeaway")}</h3><p class="mut">${t("takeaway_help")}</p>
+    <label>${t("name_on_ticket")}</label><input id="ln" value="${E(t("takeaway"))}" style="width:100%;font-size:18px">
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" id="lok">${t("next")}</button></div>`);
+  m.querySelector("#lok").onclick=()=>{const v=m.querySelector("#ln").value.trim()||t("takeaway");m.remove();
+    POS.build={id:null,no:null,table:v,table_id:null,note:"",items:[]};POS.cat="";V.pos()};
+}
+function openOrdersForm(){
+  const list=(S.orders||[]);
+  const m=modal(`<h3>${t("waiting")} (${list.length})</h3>
+    <div class="oboard">${list.map(o=>`<div class="ocard" style="cursor:pointer" onclick="document.querySelectorAll('.modal').forEach(x=>x.remove());editOrder(${o.id})">
+      <div class="top"><b>#${o.no}</b><span class="mut">${E(o.table_no||t("takeaway"))}</span></div>
+      <div class="mut">${o.items.reduce((a,i)=>a+i.qty,0)} ${t("itm")} · ${E(String(o.opened||"").slice(11,16))}</div>
+      <div class="big">${money(o.total)}</div></div>`).join("")||`<div class="mut">${t("no_orders")}</div>`}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button></div>`);
+}
+async function editOrder(id){
+  const o=(S.orders||[]).find(x=>x.id===id);if(!o)return;
+  POS.build={id:o.id,no:o.no,table:String(o.table_no),table_id:o.table_id||null,note:o.note||"",items:o.items.map(i=>({id:i.product_id,name:i.name,price:i.price,qty:i.qty}))};
+  V.pos();
+}
+function cancelBuild(){POS.build=null;V.pos()}
+
+async function buildView(){
+  const G=S.gen;
+  if(!S.prods)S.prods=await api("products");
+  if(G!==S.gen)return;
+  const b=POS.build;
+  const cats=[...new Set(S.prods.map(p=>p.category))];
+  if(!POS.cat)POS.cat=cats[0]||"";
+  const list=S.prods.filter(p=>p.category===POS.cat);
+  const tot=b.items.reduce((a,l)=>a+l.price*l.qty,0);
+  const editing=!!b.id;
+  $("#main").innerHTML=`<div class="pos">
+    <div class="card" style="margin:0">
+      <div class="row" style="margin-bottom:10px;flex-wrap:wrap;gap:6px">
+        <button class="btn sm sec" onclick="cancelBuild()">← ${t("floor")}</button>
+        ${cats.map(c=>`<button class="btn sm ${c===POS.cat?"":"sec"}" onclick="POS.cat='${E(c)}';buildView()">${E(c)}</button>`).join("")}</div>
+      <div class="prods">${list.map(p=>`<div class="prod" onclick="addLine(${p.id})"><b>${E(p.name)}</b><div>${money(p.price)}</div>${p.can_make!=null?`<small>${t("can")} ${p.can_make}</small>`:""}</div>`).join("")}</div></div>
+    <div class="card" style="margin:0">
+      <div class="row" style="margin-bottom:6px"><b style="margin-inline-end:auto">${editing?t("edit")+" #"+b.no:t("new_order")} · ${t("table")} <span class="badge">${E(b.table)}</span></b>
+        <button class="btn sec sm" onclick="cancelBuild()">${t("close")}</button></div>
+      <table class="pos-cart" style="margin-top:6px">${b.items.map((l,i)=>`<tr><td>${E(l.name)}</td><td style="width:74px"><input type="number" min="1" value="${l.qty}" onchange="setQty(${i},this.value)" style="width:66px"></td><td>${money(l.price*l.qty)}</td><td><button class="btn sm bad" onclick="delLine(${i})">✕</button></td></tr>`).join("")||`<tr><td class="mut">${t("empty_cart")}</td></tr>`}</table>
+      <label>${t("note")}</label>
+      <input id="nt" value="${E(b.note)}" oninput="POS.build.note=this.value" style="width:100%">
+      <div class="tot" style="font-size:22px;font-weight:700;margin:10px 0">${t("total")}: ${money(tot)}</div>
+      ${editing?`<div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
+        <button class="btn" style="flex:1;min-width:120px" onclick="payForm(${b.id})">${t("pay_now")}</button>
+        <button class="btn sec" onclick="slipNow()" ${b.id?"":"disabled"}>${t("reprint_slip")}</button>
+        <button class="btn sec" onclick="moveForm(${b.id})">${t("move")}</button>
+        <button class="btn sec" onclick="mergeForm(${b.id})">${t("merge")}</button>
+        <button class="btn bad" onclick="voidOrder(${b.id})">${t("void")}</button></div>`:""}
+      <button class="btn big" style="width:100%" onclick="saveOrder(1)">${t("save_print")}</button>
+      <button class="btn sec" style="width:100%;margin-top:8px" onclick="saveOrder(0)">${t("save_only")}</button>
+    </div></div>`;
+}
+function slipNow(){
+  const b=POS.build;
+  if(!b||!b.id)return toast(t("save_first"));
+  const o=(S.orders||[]).find(x=>x.id===b.id);
+  if(!o)return toast(t("error"));
+  showSlip(o,{});
+}
+function moveForm(id){
+  const o=(S.orders||[]).find(x=>x.id===id);if(!o)return;
+  const free=((S.floor||{}).tables||[]).filter(x=>!x.order);
+  const mm=modal(`<h3>${t("move")} #${o.no} · ${E(o.table_no||"")}</h3><p class="mut">${t("move_help")}</p>
+    <div class="floor">${free.map(x=>`<div class="tbl free" onclick="doMove(${id},${x.id})"><div class="tname">${E(x.name)}</div><div class="tfree">${t("free")}</div></div>`).join("")||`<div class="mut">${t("no_free_tables")}</div>`}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button></div>`);
+  mm.firstElementChild.classList.add("wide");
+}
+async function doMove(id,tid){
+  try{await api("order_move",{order_id:id,table_id:tid});document.querySelectorAll(".modal").forEach(m=>m.remove());
+    toast(t("moved"));POS.build=null;V.pos()}catch(e){toast(errmsg(e))}
+}
+function mergeForm(id){
+  const o=(S.orders||[]).find(x=>x.id===id);if(!o)return;
+  const busy=((S.floor||{}).tables||[]).filter(x=>x.order&&x.order.id!==id);
+  const mg=modal(`<h3>${t("merge")} #${o.no}</h3><p class="mut">${t("merge_help")}</p>
+    <div class="floor">${busy.map(x=>`<div class="tbl busy" onclick="doMerge(${id},${x.order.id})"><div class="tname">${E(x.name)}</div><div class="ttot">${money(x.order.total)}</div><div class="tmeta">#${x.order.no}</div></div>`).join("")||`<div class="mut">${t("no_other_tables")}</div>`}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button></div>`);
+  mg.firstElementChild.classList.add("wide");
+}
+async function doMerge(from,into){
+  try{const o=await api("order_merge",{from:from,into:into});document.querySelectorAll(".modal").forEach(m=>m.remove());
+    toast(t("merged")+" #"+o.no);POS.build=null;V.pos()}catch(e){toast(errmsg(e))}
+}
+async function tablesForm(){
+  let fl=null;try{fl=await api("tables")}catch(e){}
+  const all=(fl&&fl.all)||[];S.tall=all;
+  const mt=modal(`<h3>${t("tables_edit")}</h3>
+    <div class="floor">${all.map(x=>`<div class="tbl ${x.active?"free":"off"}"><div class="tname">${E(x.name)}</div>
+      <div class="tmeta">${x.seats} ${t("seats")}</div>
+      <div class="row" style="gap:4px;margin-top:6px;justify-content:center"><button class="btn sm sec" onclick="tableEditForm(${x.id})">${t("edit")}</button>
+      <button class="btn sm bad" onclick="tableDel(${x.id})">✕</button></div></div>`).join("")}</div>
+    <div class="row" style="margin-top:12px"><button class="btn" style="flex:1" onclick="tableEditForm(0)">+ ${t("add_table")}</button>
+    <button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button></div>`);
+  mt.firstElementChild.classList.add("wide");
+}
+function tableEditForm(id){
+  const x=id?(S.tall||[]).find(t=>t.id===id)||{name:"",seats:4,active:1}:{name:"",seats:4,active:1};
+  const m=modal(`<h3>${id?t("edit"):t("add_table")}</h3>
+    <label>${t("table_name")}</label><input id="tn" value="${E(x.name)}" style="width:100%;font-size:18px">
+    <label>${t("seats")}</label><input id="ts" type="number" min="1" value="${x.seats||4}" style="width:100%">
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" id="tok">${t("save")}</button></div>`);
+  m.querySelector("#tok").onclick=async()=>{
+    try{await api("table_save",{id:id||0,name:m.querySelector("#tn").value.trim(),seats:m.querySelector("#ts").value});
+      document.querySelectorAll(".modal").forEach(x=>x.remove());toast(t("saved"));S.floor=null;V.pos()}catch(e){toast(errmsg(e))}
+  };
+}
+async function tableDel(id){
+  if(!confirm(t("confirm")))return;
+  try{await api("table_delete",{id:id});toast(t("saved"));S.floor=null;document.querySelectorAll(".modal").forEach(m=>m.remove());V.pos()}
+  catch(e){toast(errmsg(e))}
+}
+
+async function reprintClose(){try{const s=await api("shift_summary");printHTML(closeReceiptHTML(s))}catch(e){toast(errmsg(e))}}
+function addLine(pid){const p=S.prods.find(x=>x.id===pid);if(!p)return;const l=POS.build.items.find(x=>x.id===pid);l?l.qty++:POS.build.items.push({id:p.id,name:p.name,price:p.price,qty:1});buildView()}
+function setQty(i,v){const l=POS.build.items[i];if(!l)return;l.qty=Math.max(1,+v||1);buildView()}
+function delLine(i){POS.build.items.splice(i,1);buildView()}
+
+async function saveOrder(pr){
+  const b=POS.build;if(!b)return;
+  if(!String(b.table).trim())return toast(t("no_table"));
+  if(!b.items.length)return toast(t("empty_cart"));
+  const body={table:String(b.table).trim(),table_id:b.table_id||0,note:b.note,items:b.items.map(l=>({id:l.id,qty:l.qty}))};
+  if(b.id)body.order_id=b.id;
+  try{
+    const o=await api("order_save",body);
+    const isEdit=!!b.id;
+    POS.build=null;S.prods=null;
+    await V.pos();
+    if(pr){const added=(o.added||[]).filter(a=>a.qty>0);
+      if(isEdit&&added.length)showSlip(o,{addition:true,items:added});
+      else showSlip(o,{});}
+    else toast(t("saved")+" #"+o.no);
+  }catch(e){toast(errmsg(e))}
+}
+
+function payForm(id){
+  const o=(S.orders||[]).find(x=>x.id===id);if(!o)return;
+  const total=o.total;
+  const quick=[total].concat([50,100,200,500,1000].filter(v=>v>=total)).slice(0,4);
+  const m=modal(`<h3>${t("pay")} #${o.no} · ${t("table")} ${E(o.table_no)}</h3>
+    <div class="row" style="margin:10px 0"><span>${t("total")}</span><b style="font-size:24px;margin-inline-start:auto">${money(total)}</b></div>
+    <label>${t("tendered")}</label><input id="td" type="number" inputmode="decimal" step="any" value="${total}" style="width:100%;font-size:22px;text-align:center">
+    <div class="row" style="margin-top:8px">${quick.map(v=>`<button class="btn sec sm" onclick="document.querySelector('#td').value=${v};chg(${total})">${v===total?t("exact"):fnum(v)}</button>`).join("")}</div>
+    <div class="row" style="margin-top:10px;background:#eef6f4;padding:8px;border-radius:8px"><span>${t("change")}</span><b id="cg" style="margin-inline-start:auto;font-size:20px">0</b></div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button><button class="btn" style="flex:1" id="ok" onclick="doPay(${o.id})">${t("confirm_pay")}</button></div>`);
+  m.querySelector("#td").oninput=()=>chg(total);
+  chg(total);
+}
+function chg(total){const el=document.querySelector("#td");if(!el)return;const v=+(el.value||0),c=v-total,a=document.querySelector("#cg"),ok=document.querySelector("#ok");
+  if(!a||!ok)return;if(c<0){a.textContent=money(Math.abs(c));a.style.color="var(--bad)";ok.disabled=true}else{a.textContent=money(c);a.style.color="";ok.disabled=false}}
+async function doPay(id,force){
+  const el=document.querySelector("#td");const v=el?+(el.value||0):0;
+  try{
+    const r=await api("order_pay",{order_id:id,tendered:v,force:!!force});
+    document.querySelectorAll(".modal").forEach(m=>m.remove());
+    toast(t("paid")+" #"+r.no+" · "+t("change")+" "+money(r.change));
+    POS.build=null;S.orders=null;V.pos();
+  }catch(e){
+    if((e.message||"").startsWith("short:")){if(confirm(t("force").replace("{x}",e.message.slice(6))))doPay(id,true)}
+    else toast(errmsg(e));
+  }
+}
+async function voidOrder(id){
+  if(!confirm(t("confirm")))return;
+  try{await api("order_void",{order_id:id});toast(t("voided"));S.orders=null;POS.build=null;(S.tab==="sales"?V.sales():V.pos())}catch(e){toast(errmsg(e))}
+}
+async function undoPay(id){
+  if(!confirm(t("undo_confirm")))return;
+  try{await api("payment_undo",{order_id:id});toast(t("undone"));(S.tab==="sales"?V.sales():V.pos())}catch(e){toast(errmsg(e))}
+}
+
+/* ---------- drawer / shift ---------- */
+function floatForm(){
+  const m=modal(`<h3>${t("drawer_open")}</h3><p class="mut">${t("float_help")}</p>
+    <label>${t("amount")}</label><input id="fa" type="number" inputmode="decimal" step="any" style="width:100%;font-size:20px;text-align:center" value="${S.sum&&S.sum.open!=null?S.sum.open:""}">
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" id="fs">${t("save")}</button></div>`);
+  m.querySelector("#fs").onclick=async()=>{
+    try{await api("drawer_set",{kind:"open",amount:m.querySelector("#fa").value});m.remove();toast(t("saved"));V.pos()}catch(e){toast(errmsg(e))}
+  };
+}
+function closeForm(){
+  const s=S.sum;
+  if(!s)return;
+  if(s.open_orders&&s.open_orders>0){toast(t("open_orders_first").replace("{n}",s.open_orders));return}
+  const m=modal(`<h3>${t("shift_close")}</h3>
+    <table>
+      <tr><td>${t("opening")}</td><td><b>${money(s.open||0)}</b></td></tr>
+      <tr><td>${t("paid")} (${s.paid_count})</td><td><b>${money(s.paid)}</b></td></tr>
+      <tr><td>${t("voided_total")} (${s.void_count})</td><td><b><span dir="ltr">−${money(s.voids)}</span></b></td></tr>
+      <tr><td>${t("net_sales")}</td><td><b>${money(s.net)}</b></td></tr>
+      <tr><td><b>${t("expected")}</b></td><td><b style="font-size:19px">${money(s.expected||0)}</b></td></tr></table>
+    <label>${t("drawer_count")}</label><input id="cc" type="number" inputmode="decimal" step="any" style="width:100%;font-size:22px;text-align:center">
+    <div class="row" style="margin-top:8px"><span>${t("diff")}</span><b id="df" style="margin-inline-start:auto">—</b></div>
+    <label>${t("owner_count")}</label><input id="oc" type="number" inputmode="decimal" step="any" placeholder="${t("leave_empty")}" style="width:100%">
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" id="cok">${t("close_print")}</button></div>`);
+  const cc=m.querySelector("#cc"),df=m.querySelector("#df");
+  cc.oninput=()=>{const v=cc.value===""?null:+cc.value;if(v===null||isNaN(v)){df.textContent="—";return}
+    const d=Math.round((v-(s.expected||0))*100)/100;df.textContent=(d===0?"0":(d>0?"+ ":"- ")+fnum(Math.abs(d)))+" "+S.cfg.currency;df.style.color=d===0?"var(--ok)":"var(--bad)"};
+  m.querySelector("#cok").onclick=async()=>{
+    if(cc.value===""){toast(t("bad_input"));return}
+    try{
+      const r=await api("shift_close",{counted:cc.value,owner:m.querySelector("#oc").value});
+      m.remove();S.sum=r;
+      showCloseReceipt(r);
+      V.pos();
+    }catch(e){toast(errmsg(e))}
+  };
+}
+function showCloseReceipt(s){
+  const html=closeReceiptHTML(s);LASTSLIP=html;
+  printHTML(html);
+  modal(`<h3>${t("shift_close")}</h3><div class="slipwrap">${html}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" onclick="printHTML(LASTSLIP)">${t("print")}</button></div>
+    <p class="mut" style="margin:10px 0 0">${t("logout_hint")}</p>`);
+}
+
+/* ---------- slips ---------- */
+function slipHTML(o,opt){
+  opt=opt||{};
+  const items=(opt.items&&opt.items.length)?opt.items:o.items;
+  const cur=S.cfg.currency||"EGP";
+  return `<div class="slip">
+    <div class="s-cafe">${E(S.cfg.cafe_name||"Cafe")}</div>
+    <div class="s-kind">${opt.addition?t("slip_addition"):t("slip_title")}</div>
+    <div class="s-dash"></div>
+    <div class="s-head"><div><div class="s-l">${t("table")}</div><b>${E(o.table_no)}</b></div>
+      <div style="text-align:end"><div class="s-l">${t("order_no")}</div><b>#${o.no}</b></div></div>
+    <div class="s-meta">${t("cashier")}: ${E(o.opened_by||S.user.name)} · ${E(String(o.opened||"").slice(11,16))} · ${E(String(o.opened||"").slice(8,10)+"/"+String(o.opened||"").slice(5,7))}</div>
+    <div class="s-line"></div>
+    ${items.map(i=>`<div class="s-item"><span>${E(i.name)}</span><span>× ${i.qty}</span></div>`).join("")}
+    ${o.note?`<div class="s-note">${t("note")}: ${E(o.note)}</div>`:""}
+    <div class="s-dash"></div>
+    <div class="s-status">WAITING</div>
+    <div class="s-foot">${opt.addition?t("slip_add_foot"):t("slip_foot")}</div></div>`;
+}
+function customerReceiptHTML(o){
+  const items=o.items||[];
+  const sub=items.reduce((a,i)=>a+(+i.price||0)*i.qty,0);
+  const total=o.total!=null?o.total:sub;
+  const when=String(o.opened||o.ts||"");
+  return `<div class="slip">
+    <div class="s-cafe">${E(S.cfg.cafe_name||"Cafe")}</div>
+    <div class="s-kind">${t("receipt_title")}</div>
+    <div class="s-dash"></div>
+    <div class="s-head"><div><div class="s-l">${t("table")}</div><b>${E(o.table_no||"—")}</b></div>
+      <div style="text-align:end"><div class="s-l">${t("order_no")}</div><b>#${E(o.no||o.order_no||o.id)}</b></div></div>
+    <div class="s-meta">${E(when.slice(11,16))} · ${E(when.slice(8,10)+"/"+when.slice(5,7))} · ${t("cashier")}: ${E(o.opened_by||o.user||S.user.name)}</div>
+    <div class="s-line"></div>
+    <div class="s-row s-l"><span>${t("item")}</span><span>${t("qty")} × ${t("price")}</span><span>${t("amount")}</span></div>
+    ${items.map(i=>`<div class="s-row"><span>${E(i.name)}</span><span dir="ltr">${i.qty} × ${fnum(i.price)}</span><b>${fnum((+i.price||0)*i.qty)}</b></div>`).join("")}
+    <div class="s-line"></div>
+    <div class="s-row"><b>${t("total")}</b><b>${money(total)}</b></div>
+    ${o.tendered!=null?`<div class="s-row"><span>${t("tendered")}</span><span>${money(o.tendered)}</span></div><div class="s-row"><span>${t("change")}</span><span>${money(o.change_due||0)}</span></div>`:""}
+    ${o.note?`<div class="s-note">${t("note")}: ${E(o.note)}</div>`:""}
+    <div class="s-dash"></div>
+    <div class="s-foot">${t("receipt_foot")}</div></div>`;
+}
+function showReceipt(o){
+  const html=customerReceiptHTML(o);LASTSLIP=html;
+  printHTML(html);
+  modal(`<h3>${t("receipt")} · #${E(o.no||o.order_no||o.id)}</h3><div class="slipwrap">${html}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" onclick="printHTML(LASTSLIP)">${t("print")}</button></div>`);
+}
+function customerReceipt(id){
+  const o=(S.orders||[]).find(x=>x.id===id);if(!o)return;
+  showReceipt(o);
+}
+function customerReceiptSale(id){
+  const x=(S.hist||[]).find(r=>r.id===id);if(!x)return;
+  showReceipt(x);
+}
+function closeReceiptHTML(s){
+  return `<div class="slip">
+    <div class="s-cafe">${E(S.cfg.cafe_name||"Cafe")}</div>
+    <div class="s-kind">${t("shift_close")}</div>
+    <div class="s-dash"></div>
+    <div class="s-meta">${t("cashier")}: ${E(s.name||s.user)} · ${E(String(s.start).slice(11,16))} · ${E(String(s.start).slice(8,10)+"/"+String(s.start).slice(5,7))}</div>
+    <div class="s-line"></div>
+    <div class="s-row"><span>${t("opening")}</span><b>${money(s.open||0)}</b></div>
+    <div class="s-row"><span>${t("paid")} (${s.paid_count})</span><b>${money(s.paid)}</b></div>
+    <div class="s-row"><span>${t("voided_total")} (${s.void_count})</span><b><span dir="ltr">−${money(s.voids)}</span></b></div>
+    <div class="s-row"><b>${t("net_sales")}</b><b>${money(s.net)}</b></div>
+    <div class="s-dash"></div>
+    <div class="s-row"><b>${t("expected")}</b><b>${money(s.expected||0)}</b></div>
+    <div class="s-row"><span>${t("counted")}</span><b>${money(s.counted||0)}</b></div>
+    <div class="s-row"><span>${t("diff")}</span><b><span dir="ltr">${s.diff>0?"+":s.diff<0?"−":""}${fnum(Math.abs(s.diff||0))}</span></b></div>
+    <div class="s-line"></div>
+    <div class="s-row"><span>${t("owner_count")}</span><b>${(s.owner!=null&&s.owner!=="")?money(s.owner):"_______________"}</b></div>
+    <div class="s-foot">${t("slip_close_foot")}</div></div>`;
+}
+function printHTML(html){
+  LASTSLIP=html;
+  const a=document.querySelector("#printarea");a.innerHTML=html;
+  setTimeout(()=>{try{window.print()}catch(e){}},60);
+}
+function showSlip(o,opt){
+  const html=slipHTML(o,opt);LASTSLIP=html;
+  printHTML(html);
+  modal(`<h3>${opt&&opt.addition?t("slip_addition"):t("slip_title")} · #${o.no}</h3>
+    <div class="slipwrap">${html}</div>
+    <div class="row" style="margin-top:12px"><button class="btn sec" style="flex:1" onclick="this.closest('.modal').remove()">${t("close")}</button>
+    <button class="btn" style="flex:1" onclick="printHTML(LASTSLIP)">${t("print")}</button></div>`);
+}
+function reprint(id){
+  const o=(S.orders||[]).find(x=>x.id===id);if(!o)return;
+  showSlip(o,{});
+}
+
 /* ---------- Stock ---------- */
 V.stock=async()=>{const G=S.gen;const adm=S.user.role==="admin";const ing=await api("ingredients");S.ing=ing;const mv=await api("stock_moves");
  if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("stock")}</h3>${adm?`<button class="btn" onclick="ingForm()">+ ${t("newitem")}</button>`:""}</div>
@@ -148,9 +746,30 @@ function prodForm(id){const p=S.prods.find(x=>x.id===id)||{name:"",category:"",p
  m.querySelector("#ok").onclick=async()=>{try{await api("product_save",{id:p.id,name:$("#f1").value,category:$("#f2").value,price:$("#f3").value,recipe:rec});m.close();V.products()}catch(e){toast(errmsg(e))}};
  const d=m.querySelector("#dl");if(d)d.onclick=async()=>{if(confirm(t("confirm"))){await api("product_delete",{id:p.id});m.close();V.products()}}}
 /* ---------- Sales ---------- */
-V.sales=async()=>{const G=S.gen;const adm=S.user.role==="admin";const s=await api("sales");
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("sales")}</h3>${adm?`<a class="btn sec" href="/api/export?from=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}">${t("export")}</a>`:""}</div><table><tr><th>#</th><th>${t("time")}</th><th>${t("cashier")}</th><th></th><th>${t("method")}</th><th>${t("total")}</th>${adm?`<th>${t("profit")}</th><th></th>`:""}</tr>
- ${s.map(x=>`<tr style="${x.status==="void"?"opacity:.5;text-decoration:line-through":""}"><td>${x.id}</td><td>${E(x.ts)}</td><td>${E(x.user)}</td><td class="mut">${x.items.map(i=>E(i.name)+"×"+i.qty).join("، ")}</td><td>${t(x.method)} · ${t(x.order_type)}</td><td>${money(x.total)}</td>${adm?`<td>${money(x.total-x.cogs)}</td><td>${x.status==="done"?`<button class="btn sm bad" onclick="voidSale(${x.id})">${t("void")}</button>`:`<span class="tag bad">${t("voided")}</span>`}</td>`:""}</tr>`).join("")}</table></div>`};
+V.sales=async()=>{
+ const G=S.gen,adm=S.user.role==="admin";
+ const s=await api("sales");
+ if(G!==S.gen)return;S.hist=s;
+ const live=s.filter(x=>x.status==="done");
+ const tot=live.reduce((a,x)=>a+x.total,0);
+ $("#main").innerHTML=`<div class="card">
+  <div class="row" style="margin-bottom:10px"><h3 style="margin:0;margin-inline-end:auto">${t("pay_history")}</h3>
+   <span class="tag ok">${t("paid")}: ${live.length} · ${money(tot)}</span>
+   ${adm?`<a class="btn sec" href="/api/export?from=${new Date(Date.now()-30*864e5).toISOString().slice(0,10)}">${t("export")}</a>`:""}</div>
+  <table><tr><th>${t("order_no")}</th><th>${t("table")}</th><th>${t("time")}</th><th>${t("cashier")}</th><th>${t("items")}</th><th>${t("tendered")}</th><th>${t("change")}</th><th>${t("total")}</th><th></th></tr>
+  ${s.map(x=>{
+    const done=x.status==="done",undone=x.status==="undone",voided=x.status==="void";
+    const acts=done&&x.order_id?`<button class="btn sm sec" onclick="customerReceiptSale(${x.id})">${t("receipt")}</button> <button class="btn sm sec" onclick="undoPay(${x.order_id})">${t("undo")}</button> <button class="btn sm bad" onclick="voidOrder(${x.order_id})">${t("void")}</button>`
+      :voided?`<span class="tag bad">${t("voided")}</span>`
+      :undone?`<span class="tag">${t("undone")}</span>`
+      :(adm?`<button class="btn sm bad" onclick="voidSale(${x.id})">${t("void")}</button>`:"");
+    return `<tr style="${voided||undone?"opacity:.55":""}">
+      <td>${x.order_no?"#"+x.order_no:x.id}</td><td>${x.table_no?E(x.table_no):"—"}</td>
+      <td>${E(String(x.ts).slice(11,16))}</td><td>${E(x.user)}</td>
+      <td class="mut" style="font-size:12px">${x.items.map(i=>E(i.name)+"×"+i.qty).join("، ")}</td>
+      <td>${x.tendered!=null?money(x.tendered):"—"}</td><td>${x.change_due!=null?money(x.change_due):"—"}</td>
+      <td><b>${money(x.total)}</b></td><td>${acts}</td></tr>`}).join("")}</table></div>`;
+};
 async function voidSale(id){if(confirm(t("confirm"))){await api("sale_void",{id});V.sales()}}
 /* ---------- Expenses ---------- */
 V.expenses=async()=>{const G=S.gen;const to=new Date().toISOString().slice(0,10),from=new Date(Date.now()-30*864e5).toISOString().slice(0,10);const e=await api("expenses",{from,to});
@@ -161,7 +780,7 @@ V.expenses=async()=>{const G=S.gen;const to=new Date().toISOString().slice(0,10)
 const iso=d=>new Date(d-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
 V.dash=async(rg)=>{const G=S.gen;rg=rg||S.rg||{from:iso(new Date()),to:iso(new Date())};S.rg=rg;const r=await api("report",rg);const ing=await api("ingredients");
  const mx=Math.max(1,...r.daily.map(d=>d.revenue));const lowI=ing.filter(i=>i.low);
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><button class="btn sec" onclick="V.dash({from:iso(new Date()),to:iso(new Date())})">${t("today")}</button><button class="btn sec" onclick="V.dash({from:iso(new Date(Date.now()-6*864e5)),to:iso(new Date())})">${t("week")}</button><button class="btn sec" onclick="V.dash({from:iso(new Date(Date.now()-29*864e5)),to:iso(new Date())})">${t("month")}</button>
+ if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><div class="seg"><button class="${rg.from===iso(new Date())&&rg.to===iso(new Date())?"on":""}" onclick="V.dash({from:iso(new Date()),to:iso(new Date())})">${t("today")}</button><button onclick="V.dash({from:iso(new Date(Date.now()-6*864e5)),to:iso(new Date())})">${t("week")}</button><button onclick="V.dash({from:iso(new Date(Date.now()-29*864e5)),to:iso(new Date())})">${t("month")}</button></div>
  <span>${t("from")}</span><input type="date" id="d1" value="${rg.from}"><span>${t("to")}</span><input type="date" id="d2" value="${rg.to}"><button class="btn" onclick="V.dash({from:$('#d1').value,to:$('#d2').value})">OK</button></div></div>
  ${S.defpw?`<div class="card" style="border-color:var(--bad)">${t("default_warn")}</div>`:""}
  <div class="grid g4"><div class="card kpi"><div class="l">${t("revenue")}</div><div class="v">${money(r.revenue)}</div><div class="l">${r.sales_count} ${t("orders")} · ${t("avg")} ${money(r.avg_ticket)}</div></div>
@@ -179,24 +798,89 @@ V.dash=async(rg)=>{const G=S.gen;rg=rg||S.rg||{from:iso(new Date()),to:iso(new D
  <div class="card"><h3 style="margin-top:0">${t("est")}</h3><table><tr><th>${t("name")}</th><th>${t("stock")}</th><th>${t("yield")}</th><th>${t("daysleft")}</th></tr>${ing.map(i=>`<tr><td>${E(i.name)}</td><td>${stk(i.stock,i.unit)}</td><td>${i.yield.map(y=>`${E(y.product)}: <b>${y.cups}</b> ${t("cups")}`).join(" · ")}</td><td>${i.days_left??"-"}</td></tr>`).join("")}</table></div>`};
 /* ---------- Staff ---------- */
 V.staff=async()=>{const G=S.gen;const u=await api("users"),sh=await api("shifts",{from:iso(new Date(Date.now()-29*864e5)),to:iso(new Date())});
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("users")}</h3><button class="btn" onclick="userForm()">+ ${t("newuser")}</button></div><table><tr><th>${t("user")}</th><th>${t("name")}</th><th>${t("role")}</th><th>${t("active")}</th><th></th></tr>${u.map(x=>`<tr><td>${E(x.username)}</td><td>${E(x.name)}</td><td>${t(x.role)}</td><td>${x.active?"✓":"✕"}</td><td><button class="btn sm sec" onclick='userForm(${JSON.stringify(x)})'>${t("edit")}</button></td></tr>`).join("")}</table></div>
+ if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("users")}</h3><button class="btn" onclick="userForm()">+ ${t("newuser")}</button></div><table><tr><th>${t("user")}</th><th>${t("name")}</th><th>${t("role")}</th><th>${t("pin")}</th><th>${t("active")}</th><th></th></tr>${u.map(x=>`<tr><td>${E(x.username)}</td><td>${E(x.name)}</td><td>${t(x.role)}</td><td>${x.has_pin?"✓":"—"}</td><td>${x.active?"✓":"✕"}</td><td><button class="btn sm sec" onclick='userForm(${JSON.stringify(x)})'>${t("edit")}</button></td></tr>`).join("")}</table></div>
  <div class="card"><h3 style="margin-top:0">${t("shifts")} (${t("month")})</h3><table><tr><th>${t("name")}</th><th>${t("start")}</th><th>${t("end")}</th><th>${t("duration")}</th><th>${t("actions")}</th><th>${t("sales_count")}</th><th>${t("drawer")}</th></tr>${sh.map(s=>`<tr><td>${E(s.name)} <span class="mut">(${E(s.user)})</span></td><td>${E(s.start)}</td><td>${s.open?`<span class="tag ok">${t("open")}</span>`:E(s.end)}</td><td>${dur(s.minutes)}</td><td>${s.actions}</td><td>${s.sales} · ${money(s.sales_total)}</td><td class="mut">${s.drawer_open==null?"-":`${t("drawer_open")} ${money(s.drawer_open)}<br>${t("expected")} ${money(s.drawer_expected)}`+(s.drawer_close==null?"":`<br>${t("drawer_close")} ${money(s.drawer_close)} <b class="${s.drawer_diff<0?"neg":"pos-v"}">${s.drawer_diff>0?"+":""}${money(s.drawer_diff)}</b>`)}</td></tr>`).join("")}</table></div>`};
+let PINBUF="";
+function pinPad(id){
+  const u=(S.cfg.pin_users||[]).find(x=>x.id===id)||{name:"?"};
+  PINBUF="";
+  modal(`<h3 style="margin-top:0">${E(u.name)}</h3><p class="mut">${t("enter_pin")}</p>
+    <div id="pind" style="font-size:30px;letter-spacing:10px;text-align:center;direction:ltr;min-height:44px"></div>
+    <div class="tchips" dir="ltr" style="grid-template-columns:repeat(3,1fr);max-width:250px;margin:10px auto">
+      ${[1,2,3,4,5,6,7,8,9].map(n=>`<button class="btn sec" style="padding:14px 0" onclick="pinKey('${n}')">${n}</button>`).join("")}
+      <button class="btn sec" style="padding:14px 0" onclick="pinKey('del')">⌫</button>
+      <button class="btn sec" style="padding:14px 0" onclick="pinKey('0')">0</button>
+      <button class="btn" style="padding:14px 0" onclick="pinGo(${id})">✓</button></div>
+    <p class="err" id="pine" style="text-align:center"></p>
+    <p><button class="btn sec" style="width:100%" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+}
+function pinKey(k){
+  if(k==="del")PINBUF=PINBUF.slice(0,-1);else if(PINBUF.length<6)PINBUF+=k;
+  const d=document.querySelector("#pind");if(d)d.textContent="●".repeat(PINBUF.length);
+  const e=document.querySelector("#pine");if(e)e.textContent="";
+}
+async function pinGo(id){
+  if(PINBUF.length<4){const e=document.querySelector("#pine");if(e)e.textContent=t("pin_hint");return}
+  try{
+    const u=await api("login_pin",{user_id:id,pin:PINBUF});
+    S.user=u;S.defpw=false;S.tab=u.role==="admin"?"dash":"pos";S.cart=[];S.orders=null;PINBUF="";
+    document.querySelectorAll(".modal").forEach(x=>x.remove());render();
+  }catch(e){
+    PINBUF="";const d=document.querySelector("#pind");if(d)d.textContent="";
+    const el=document.querySelector("#pine");if(el)el.textContent=t(e.message);
+  }
+}
 function userForm(u){u=u||{username:"",name:"",role:"cashier",active:1};
- const m=modal(`<h3>${u.id?t("edit"):t("newuser")}</h3><label>${t("user")}</label><input id="a" value="${E(u.username)}" ${u.id?"disabled":""}><label>${t("name")}</label><input id="b" value="${E(u.name)}"><label>${t("role")}</label><select id="c"><option value="cashier" ${u.role==="cashier"?"selected":""}>${t("cashier")}</option><option value="admin" ${u.role==="admin"?"selected":""}>${t("admin")}</option></select><label>${t("newpass")} (6+)</label><input id="d" type="password"><label><input type="checkbox" id="e" ${u.active?"checked":""}> ${t("active")}</label><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
- m.querySelector("#ok").onclick=async()=>{try{await api("user_save",{id:u.id,username:$("#a").value,name:$("#b").value,role:$("#c").value,password:$("#d").value,active:$("#e").checked});m.close();V.staff()}catch(e){toast(errmsg(e))}}}
+ const m=modal(`<h3>${u.id?t("edit"):t("newuser")}</h3><label>${t("user")}</label><input id="a" value="${E(u.username)}" ${u.id?"disabled":""}><label>${t("name")}</label><input id="b" value="${E(u.name)}"><label>${t("role")}</label><select id="c"><option value="cashier" ${u.role==="cashier"?"selected":""}>${t("cashier")}</option><option value="admin" ${u.role==="admin"?"selected":""}>${t("admin")}</option></select><label>${t("newpass")} (6+)</label><input id="d" type="password"><label>${t("pin")} (4-6)</label><input id="f" inputmode="numeric" maxlength="6" placeholder="${u.has_pin?t("pin_set"):t("pin_hint")}" style="width:100%"><p class="mut" style="font-size:12px;margin:2px 0 0">${t("pin_note")}</p><label><input type="checkbox" id="e" ${u.active?"checked":""}> ${t("active")}</label><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ m.querySelector("#ok").onclick=async()=>{try{await api("user_save",{id:u.id,username:$("#a").value,name:$("#b").value,role:$("#c").value,password:$("#d").value,pin:$("#f").value,active:$("#e").checked});m.close();V.staff()}catch(e){toast(errmsg(e))}}}
 /* ---------- Log ---------- */
 V.log=async()=>{const G=S.gen;const l=await api("logs");if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><h3 style="margin-top:0">${t("log")}</h3><table><tr><th>${t("time")}</th><th>${t("user")}</th><th>${t("action")}</th><th>${t("detail")}</th></tr>${l.map(x=>`<tr><td>${E(x.ts)}</td><td>${E(x.user)}</td><td>${E(x.action)}</td><td class="mut">${E(x.detail)}</td></tr>`).join("")}</table></div>`};
 /* ---------- Settings ---------- */
-V.settings=async()=>{const G=S.gen;const adm=S.user.role==="admin";const st=await api("settings");setTimeout(()=>syncCard(G),0);
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="grid g2">${adm?`<div class="card"><h3 style="margin-top:0">${t("settings")}</h3><label>${t("cafe_name")}</label><input id="s1" value="${E(st.cafe_name)}" style="width:100%"><label>${t("currency")}</label><input id="s2" value="${E(st.currency)}"><label>${t("tax_pct")}</label><input id="s3" type="number" step="any" value="${E(st.tax_pct)}"><label>${t("lang")}</label><select id="s4"><option value="ar" ${st.lang==="ar"?"selected":""}>العربية</option><option value="en" ${st.lang==="en"?"selected":""}>English</option></select><p><button class="btn" id="sb">${t("save")}</button></p><p><a class="btn sec" href="/api/backup">${t("backup")}</a></p></div>`:""}
+V.settings=async()=>{const G=S.gen;const adm=S.user.role==="admin";const st=await api("settings");setTimeout(()=>syncCard(G),0);setTimeout(()=>licCard(G),0);setTimeout(()=>bkCard(G),0);
+ if(G!==S.gen)return;$("#main").innerHTML=`<div class="grid g2">${adm?`<div class="card"><h3 style="margin-top:0">${t("settings")}</h3><label>${t("cafe_name")}</label><input id="s1" value="${E(st.cafe_name)}" style="width:100%"><label>${t("currency")}</label><input id="s2" value="${E(st.currency)}"><label>${t("tax_pct")}</label><input id="s3" type="number" step="any" value="${E(st.tax_pct)}"><label>${t("lang")}</label><select id="s4"><option value="ar" ${st.lang==="ar"?"selected":""}>العربية</option><option value="en" ${st.lang==="en"?"selected":""}>English</option></select><p><button class="btn" id="sb">${t("save")}</button></p><p><a class="btn sec" href="/api/backup">${t("backup")}</a> <button class="btn sec" id="rb">${t("restore")}</button><input type="file" id="rf" accept=".db,application/octet-stream" style="display:none"></p></div>`:""}
+ ${adm?`<div class="card"><h3 style="margin-top:0">${t("lic")}</h3><div id="licbox" class="mut">...</div></div>`:""}
+ ${adm?`<div class="card"><h3 style="margin-top:0">${t("backups")}</h3><div id="bkb" class="mut">...</div></div>`:""}
  <div class="card"><h3 style="margin-top:0">${t("chpass")}</h3><label>${t("oldpass")}</label><input id="p1" type="password"><label>${t("newpass")}</label><input id="p2" type="password"><p><button class="btn" id="pb">${t("save")}</button></p></div></div>`;
  if(adm)$("#sb").onclick=async()=>{const n=await api("settings",{save:{cafe_name:$("#s1").value,currency:$("#s2").value,tax_pct:$("#s3").value,lang:$("#s4").value}});S.cfg=await api("settings_public");toast(t("saved"));render()};
+ 
+ const rb=$("#rb"),rf=$("#rf");
+ if(rb&&rf){rb.onclick=()=>rf.click();
+  rf.onchange=async()=>{const f=rf.files[0];if(!f)return;
+   if(!confirm(t("restore_confirm"))){rf.value="";return}
+   try{const buf=await f.arrayBuffer();
+    const r=await fetch("/api/restore",{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:buf});
+    if(!r.ok)throw new Error("bad");
+    toast(t("restored"));setTimeout(()=>location.reload(),900);
+   }catch(e){toast(t("bad_file"))}
+   rf.value="";}}
  $("#pb").onclick=async()=>{try{await api("change_password",{old:$("#p1").value,new:$("#p2").value});S.defpw=false;toast(t("saved"))}catch(e){toast(errmsg(e))}}};
 boot();
 
+const LICREASON={no_license:"lic_no_lic",expired:"lic_expired",wrong_machine:"lic_wrong_pc",bad_code:"lic_bad_code",bad_signature:"lic_bad_sig",no_public_key:"lic_no_pub",key_missing:"lic_key_missing"};
+async function licCard(G){if(S.user.role!=="admin"||G!==S.gen)return;let d={};try{d=await api("license")}catch(e){const b=$("#licbox");if(b)b.textContent="-";return}
+ if(G!==S.gen)return;const b=$("#licbox");if(!b)return;
+ const left=d.days_left==null?null:d.days_left;
+ const total=(d.started&&d.expires)?Math.max(1,Math.round((new Date(d.expires)-new Date(d.started))/864e5)):null;
+ const pct=(total!=null&&left!=null)?Math.max(0,Math.min(100,Math.round(left/total*100))):null;
+ const tone=left==null?"":left<=3?"bad":left<=14?"warn":"";
+ const bar=pct==null?"":`<div class="lbar"><i class="${tone}" style="width:${pct}%"></i></div>`;
+ const when=d.expires?`${bar}<p class="mut" style="margin:2px 0 0">${d.started?t("lic_started")+": <b dir='ltr'>"+E(d.started)+"</b> · ":""}${t("lic_exp")}: <b dir='ltr'>${E(d.expires)}</b>${left==null?"":left>=0?` · ${t("lic_left")} <b>${left}</b> ${t("days")}`:` · <b style="color:var(--bad)">${t("lic_expired")}</b>`}</p>`:"";
+ b.innerHTML=`<div class="row"><span class="tag ${d.ok?"ok":"bad"}">${d.ok?t("lic_ok"):t(LICREASON[d.reason]||"lic_no_lic")}</span>${d.cipher?`<span class="tag ok">${t("lic_enc")}</span>`:`<span class="tag bad">${t("lic_noenc")}</span>`}${d.voucher_id?`<span class="tag">${t("lic_code")} #${d.voucher_id}</span>`:""}${d.cafe?`<b>${E(d.cafe)}</b>`:""}</div><label>${t("lic_machine")}</label><div><code style="font-size:15px;letter-spacing:1px">${E(d.machine)}</code></div>${when}${d.cipher?"":`<p class="mut">${t("lic_noenc_note")}</p>`}<p>${d.cipher?`<button class="btn sec" id="licr">${t("lic_show")}</button> `:""}<button class="btn sec" id="licn">${t("lic_renew")}</button></p><div id="licrc"></div><div id="licnb"></div>`;
+ const n=$("#licn");if(n)n.onclick=async()=>{const box=$("#licnb");if(!box)return;
+   box.innerHTML=`<label>${t("lic_paste")}</label><textarea id="lict" style="width:100%;min-height:100px;font-family:Consolas,monospace;font-size:12px;direction:ltr;padding:10px;border:1px solid var(--line);border-radius:10px"></textarea><p class="row"><button class="btn" id="lici">${t("lic_install")}</button></p><p class="err" id="lice"></p>`;
+   $("#lici").onclick=async()=>{try{await api("license_install",{license:$("#lict").value});toast(t("saved"));V.settings()}catch(e){const el=$("#lice");if(el)el.textContent=errmsg(e)}}};
+ const r=$("#licr");if(r)r.onclick=()=>{const x=$("#licrc");if(!x)return;x.innerHTML=`<div class="code" style="font-family:Consolas,monospace;direction:ltr;background:#f1ece3;border:1px dashed #c9bda9;border-radius:8px;padding:10px;word-break:break-all;font-size:14px">${E(d.recovery_code)}</div><p class="mut">${t("lic_note")}</p>`};
+}
+async function bkCard(G){if(S.user.role!=="admin"||G!==S.gen)return;let d={};try{d=await api("backup_info")}catch(e){return}
+ if(G!==S.gen)return;const b=$("#bkb");if(!b)return;
+ b.innerHTML=`<label>${t("backup_dir")}</label><div style="font-family:Consolas,monospace;direction:ltr;font-size:12px;background:#f1ece3;border:1px dashed #c9bda9;border-radius:8px;padding:8px;word-break:break-all">${E(d.dir||"")}</div><p class="mut">${t("backup_count")}: <b>${d.count||0}</b>${d.latest?` · ${E(d.latest)}`:""}</p>`;
+}
 async function syncCard(G){if(S.user.role!=="admin"||G!==S.gen)return;const s=await api("sync_status");if(G!==S.gen)return;const ar=S.lang!=="en";
-const L=ar?{h:"مزامنة الموبايل (سحابة)",ok:"آخر مزامنة",bk:"آخر نسخة احتياطية كاملة",pd:"بانتظار الرفع",on:"مفعّلة",off:"غير مفعّلة (أدخل كلمة مرور الجهاز)",er:"غير متصل، سيُعاد المحاولة تلقائياً",wp:"كلمة مرور الجهاز غير صحيحة، أعد إدخالها",pw:"كلمة مرور حساب الجهاز",sv:"حفظ ومزامنة الآن",fu:"نسخة كاملة الآن",no:"—"}:{h:"Phone sync (cloud)",ok:"Last sync",bk:"Last full backup",pd:"Waiting to upload",on:"Active",off:"Not active (enter the device password)",er:"Offline, will retry automatically",wp:"Wrong device password, enter it again",pw:"Device account password",sv:"Save and sync now",fu:"Full backup now",no:"-"};
-const d=document.createElement("div");d.className="card";d.innerHTML=`<h3 style="margin-top:0">${L.h}</h3><p>${!s.has_pw?L.off:s.auth_error?"<b class=\"bad\">"+L.wp+"</b>":s.online===false?L.er+(s.last_error?" ("+E(s.last_error)+")":""):L.on}</p><p>${L.ok}: <b>${E(s.last_ok||L.no)}</b><br>${L.bk}: <b>${E(s.last_backup||L.no)}</b><br>${L.pd}: <b>${s.pending}</b></p><label>${L.pw}</label><input id="sp" type="password" autocomplete="off" style="width:100%"><p><button class="btn" id="sy">${L.sv}</button> <button class="btn sec" id="sf">${L.fu}</button></p>`;
+const L=ar?{h:"مزامنة الموبايل (سحابة)",ok:"آخر مزامنة",bk:"آخر نسخة احتياطية كاملة",pd:"بانتظار الرفع",on:"مفعّلة",off:"غير مفعّلة (أدخل إيميل الحساب وكلمة المرور)",emh:"إيميل حساب السحابة الخاص بالمحل، بيجي مع الكود",er:"غير متصل، سيُعاد المحاولة تلقائياً",wp:"كلمة مرور الجهاز غير صحيحة، أعد إدخالها",em:"إيميل حساب الجهاز",pw:"كلمة مرور حساب الجهاز",sv:"حفظ ومزامنة الآن",fu:"نسخة كاملة الآن",no:"—",sn:"نسخ محلية",snl:"آخر نسخة",rem:"نسخة السحابة",remok:"مرفوعة",remno:"محلية فقط",rembad:"فشل رفع النسخة"}:{h:"Phone sync (cloud)",ok:"Last sync",bk:"Last full backup",pd:"Waiting to upload",on:"Active",off:"Not active (enter the account email and password)",emh:"The cloud account email for this shop, given with its code",er:"Offline, will retry automatically",wp:"Wrong device password, enter it again",em:"Device account email",pw:"Device account password",sv:"Save and sync now",fu:"Full backup now",no:"-",sn:"Local copies",snl:"Last copy",rem:"Cloud copy",remok:"uploaded",remno:"local only",rembad:"copy upload failed"};
+const d=document.createElement("div");d.className="card";d.innerHTML=`<h3 style="margin-top:0">${L.h}</h3><p>${!s.has_pw?L.off:s.auth_error?"<b class=\"bad\">"+L.wp+"</b>":s.online===false?L.er+(s.last_error?" ("+E(s.last_error)+")":""):L.on}</p><p>${L.ok}: <b>${E(s.last_ok||L.no)}</b><br>${L.pd}: <b>${s.pending}</b><br>${L.sn}: <b>${s.snapshots||0}</b> · ${L.snl}: <b>${E(s.last_snapshot||L.no)}</b><br>${L.rem}: <b class="${s.snapshot_remote?"":"mut"}">${s.snapshot_remote?L.remok:(s.snapshot_error?L.rembad+" ("+E(s.snapshot_error)+")":L.remno)}</b></p><label>Project URL</label><input id="su" dir="ltr" style="width:100%" value="${E(s.url||"")}">
+<label>anon key</label><input id="sk" dir="ltr" style="width:100%" value="${E(s.key||"")}">
+<label>${L.em}</label><input id="se" dir="ltr" style="width:100%" placeholder="name@example.com" value="${E(s.email||"")}"><p class="mut" style="margin:4px 0 0">${L.emh}</p>
+<label>${L.pw}</label><input id="sp" type="password" autocomplete="off" style="width:100%"><p><button class="btn" id="sy">${L.sv}</button> <button class="btn sec" id="sf">${L.fu}</button></p>`;
 $("#main .grid").appendChild(d);
-$("#sy").onclick=async()=>{await api("sync_save",{password:$("#sp").value,on:true});toast(t("saved"));setTimeout(()=>V.settings(),4000)};$("#sf").onclick=async()=>{await api("sync_save",{full:true});toast(t("saved"));setTimeout(()=>V.settings(),4000)}}
+$("#sy").onclick=async()=>{await api("sync_save",{url:$("#su").value,key:$("#sk").value,email:$("#se").value,password:$("#sp").value,on:true});toast(t("saved"));setTimeout(()=>V.settings(),4000)};$("#sf").onclick=async()=>{await api("sync_save",{full:true});toast(t("saved"));setTimeout(()=>V.settings(),4000)}}
 </script></body></html>

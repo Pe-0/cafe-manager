@@ -2,5 +2,27 @@ data/
 __pycache__/
 build/
 dist/
-*.spec
 *.db
+*.db.enc
+*.db.part
+license.json
+RECOVERY-CODE-cafe.txt
+*.key
+~/.cafe/
+
+# license batches the owner generates: never in the repo
+codes-*.txt
+
+# owner tools leave these behind
+keygen-log.txt
+license-*.json
+shop-package-log.txt
+CafeManager-Shop.zip
+setup-log.txt
+*.pre_floor
+*.part
+*.db-wal
+*.db-shm
+.venv/
+venv/
+*.spec.bak

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cafe Manager - تفعيل البرنامج</title>
+<style>
+:root{--bg:#f6f1ea;--card:#fff;--ink:#2b2118;--mut:#7a6a5b;--acc:#0f5c55;--acc-d:#0b4a44;--acc2:#e0643f;--line:#e6ddd0;--bad:#c0392b;--ok:#1e8a4c;
+ --r:16px;--sh:0 1px 2px #2b211809,0 10px 26px -14px #2b211826;--sh2:0 2px 8px #2b21180f,0 24px 48px -22px #2b211833}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Tahoma,sans-serif;background:radial-gradient(1100px 520px at 100% -8%,#fffdf9 0%,var(--bg) 42%) fixed,var(--bg);color:var(--ink);font-size:15px;line-height:1.55}
+header{background:linear-gradient(180deg,var(--acc),var(--acc-d));color:#fff;display:flex;align-items:center;gap:10px;padding:12px 18px;box-shadow:0 8px 24px -18px #0f5c55cc}
+header h1{font-size:17px;font-weight:650;margin:0}
+header span{color:#cfe0dc;font-size:13px}
+main{padding:20px;max-width:760px;margin:auto}
+.card{background:#fff;border:1px solid #0000000d;border-radius:var(--r);padding:20px;margin-bottom:16px;box-shadow:var(--sh)}
+h2{font-size:15px;font-weight:650;margin:0 0 6px}
+p{line-height:1.65;margin:8px 0}
+.code{font-family:Consolas,monospace;font-size:20px;letter-spacing:1px;background:#f7f2e9;border:1px dashed #cbbfa8;border-radius:12px;padding:16px;text-align:center;direction:ltr;word-break:break-all;font-weight:700;color:var(--acc-d)}
+textarea{width:100%;min-height:120px;font-family:Consolas,monospace;font-size:12px;direction:ltr;padding:12px;border:1px solid var(--line);border-radius:11px;background:#fffdfa;transition:border-color .12s,box-shadow .12s}
+textarea:focus,input:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 3px #e7f2f0}
+input{width:100%;padding:11px 12px;min-height:42px;border:1px solid var(--line);border-radius:11px;font-family:Consolas,monospace;direction:ltr;background:#fffdfa}
+.btn{background:var(--acc);color:#fff;border:0;border-radius:11px;padding:11px 18px;min-height:42px;cursor:pointer;font-weight:600;font-size:15px;transition:filter .12s,transform .06s}
+.btn:hover{filter:brightness(1.08)}
+.btn:active{transform:translateY(1px)}
+.btn.sec{background:#f2ebe1;color:var(--ink);min-height:36px;padding:8px 14px;font-size:13px;font-weight:500}
+.btn.big{width:100%;font-size:17px;background:var(--acc2);padding:16px;border-radius:14px;box-shadow:0 2px 10px -4px #e0643f80}
+.err{color:var(--bad);min-height:22px;margin-top:10px;font-weight:600}
+.mut{color:var(--mut);font-size:13px}
+label{display:block;font-size:12.5px;font-weight:500;color:var(--mut);margin:12px 0 4px}
+.ok{color:var(--ok)}
+</style></head><body>
+<header><h1>Cafe Manager</h1><span class="mut" style="color:#cfe0dc">تفعيل البرنامج</span></header>
+<main>
+  <div class="card">
+    <h2>1. كود الجهاز</h2>
+    <p>ابعت الكود ده لصاحب البرنامج، وهو يبعتلك كود ترخيص بيبدأ بـ <b>CM1</b> (أو ملف license.json).</p>
+    <div class="code" id="mc">...</div>
+    <div class="row" style="margin-top:10px"><button class="btn sec" id="copy">نسخ الكود</button><span class="mut" id="cp"></span></div>
+    <p class="mut" id="state"></p>
+  </div>
+
+  <div class="card">
+    <h2>2. كود الترخيص</h2>
+    <p>الصق كود الترخيص اللي وصلك هنا (زي <b dir="ltr">CM1-XXXXX-...</b>).<br>ولو صاحب البرنامج بعتلك ملف <b>license.json</b>، افتحه بأي برنامج نصوص وانسخ كل اللي فيه والصقه هنا كمان.</p>
+    <textarea id="lic" placeholder='CM1-XXXXX-XXXXX-...   أو   {"machine":"...","sig":"..."}'></textarea>
+    <label>لو بتعيد تثبيت ويندوز أو نقلت البرنامج لجهاز تاني، اكتب كود الاستعادة هنا (اختياري)</label>
+    <input id="rec" placeholder="XXXXX-XXXXX-XXXXX-...">
+    <div class="err" id="err"></div>
+    <button class="btn big" id="go" style="margin-top:12px">تفعيل</button>
+    <p class="mut" style="margin-top:12px">البيانات كلها متشفرة على الجهاز. من غير ترخيص صالح البرنامج مش بيفتح قاعدة البيانات، وبياناتك مش بتتبعت لأي مكان غير النسخ الاحتياطي اللي بتفعّله بنفسك من الإعدادات.</p>
+  </div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let info=null;
+async function load(){
+  const r=await fetch('/api/license_info',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  info=await r.json();
+  $('#mc').textContent=info.machine||'?';
+  const s=$('#state');
+  if(info.ok){ s.innerHTML='<span class="ok">الترخيص ساري</span>'; }
+  else if(info.reason==='wrong_machine'){ s.textContent='الترخيص اللي على الجهاز مش بتاع الجهاز ده.'; }
+  else if(info.reason==='expired'){ s.textContent='الترخيص خلص. الصق كود جديد تحت عشان تكمّل.'; }
+  else if(info.reason==='no_public_key'){ s.textContent='النسخة اللي على الجهاز مش فيها مفتاح الترخيص، فمش بتقبل أي كود. محتاجة نسخة جديدة من صاحب البرنامج.'; }
+  else if(info.reason==='bad_signature'){ s.textContent='الترخيص اللي على الجهاز مش مطابق لمفتاح البرنامج ده.'; }
+  else if(info.reason==='key_locked'){ s.textContent='فيه قاعدة بيانات على الجهاز بس الترخيص ده مش بيفتحها. اكتب كود الاستعادة تحت.'; }
+  else { s.textContent='مفيش ترخيص على الجهاز.'; }
+}
+$('#copy').onclick=async()=>{ try{ await navigator.clipboard.writeText(info.machine); $('#cp').textContent='تم النسخ'; setTimeout(()=>$('#cp').textContent='',2000);}catch(e){ $('#cp').textContent='انسخه بالإيد'; } };
+const MSG={
+ no_public_key:'النسخة دي اتبنت من غير مفتاح الترخيص، فمش بتقبل أي كود ولا ملف. محتاجة نسخة جديدة من صاحب البرنامج بمفتاح الترخيص جواها.',
+ bad_signature:'الكود مش مطابق لمفتاح البرنامج ده: يا إما اتنسخ غلط، يا إما اتعمل بمفتاح تاني. راجعه مع صاحب البرنامج.',
+ bad_code:'الكود ناقص أو فيه حرف غلط. انسخه كله من أوله لآخره والصقه تاني.',
+ wrong_machine:'الكود ده لجهاز تاني. ابعت كود الجهاز اللي على الشاشة دي لصاحب البرنامج.',
+ bad_license:'الملف مش سليم. انسخه تاني من الملف الأصلي اللي وصلك.',
+ expired:'الترخيص منتهي. الصق كود جديد تحت عشان تكمّل.',
+ key_missing:'قاعدة البيانات على الجهاز ومفتاحها مش موجود. اكتب كود الاستعادة تحت.',
+ key_locked:'فيه قاعدة بيانات مشفرة على الجهاز ومفتاحها مش مع الترخيص ده. اكتب كود الاستعادة تحت.',
+ activate_failed:'مش عرفت أفتح قاعدة البيانات. راجع كود الاستعادة.'};
+$('#go').onclick=async()=>{
+  const b=$('#go'); b.disabled=true; $('#err').textContent='';
+  try{
+    const r=await fetch('/api/license_install',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({license:$('#lic').value,recovery:$('#rec').value})});
+    const d=await r.json();
+    if(r.ok){ location.replace('/'); return; }
+    $('#err').textContent=MSG[d.error]||('خطأ: '+(d.error||'?'));
+  }catch(e){ $('#err').textContent='مش قادر أكلم البرنامج. جرب تاني.'; }
+  b.disabled=false;
+};
+load();
+</script>
+</body></html>

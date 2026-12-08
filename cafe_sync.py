@@ -1,49 +1,146 @@
-"""Cloud sync to Supabase (free tier). The PC stays the source of truth.
-Every SYNC_EVERY seconds the app compares each synced row with what the cloud last accepted
-(table sync_state). Changed rows are pushed; if offline nothing is marked as sent, so the
-queue simply grows and drains when the connection returns. A full re-upload runs once a day
-(the "backup" the phone shows)."""
-import hashlib, json, threading, time, urllib.request, urllib.error
+"""Automatic cloud sync to Supabase (free tier). The shop PC stays the source of truth.
+
+Rules this file follows:
+- Selling never waits on the network. Writes land in SQLite first, then `touch()` marks the
+  database dirty and the background thread pushes what changed.
+- Offline is normal. Nothing is marked as sent until the cloud accepted it, so the queue is
+  simply everything that is still different, and it drains by itself.
+- The thread probes the network every OFFLINE_PROBE seconds while it is offline, so the moment
+  the connection returns the whole pending queue is flushed immediately.
+- A database snapshot (a real copy of cafe.db) is written at shift close, after a reconnect,
+  once a day and on demand, keeps the newest KEEP_SNAPSHOTS locally, and is uploaded to
+  Supabase Storage next to a small `backups` row when the bucket exists.
+"""
+import hashlib, json, os, random, sqlite3, threading, time, urllib.request, urllib.error
 from datetime import datetime, timezone
 
 DEFAULT_URL = "https://pzdicdxkrfpqsesdqwqw.supabase.co"
 DEFAULT_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InB6ZGljZHhrcmZwcXNlc2Rxd3F3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxNjA5OTcsImV4cCI6MjExMTczNjk5N30.DTk78phpfXonr-90zZRAo_q3aoVqmxDQlSJYSP_rJk8"  # public anon key; data is protected by login + row level security
-DEFAULT_EMAIL = "device@cafe.example.com"
-SYNC_EVERY = 30
-TABLES = {  # name -> (sql, id column or None)
-    "ingredients": ("SELECT id,name,unit,stock,cost,min_stock,spoon,active FROM ingredients", "id"),
-    "products": ("SELECT id,name,category,price,active FROM products", "id"),
-    "recipe": ("SELECT product_id,ingredient_id,qty FROM recipe", None),
-    "sales": ("SELECT * FROM sales", "id"),
-    "sale_items": ("SELECT * FROM sale_items", "id"),
-    "drawer": ("SELECT * FROM drawer", "id"),
-    "stock_moves": ("SELECT * FROM stock_moves", "id"),
-    "expenses": ("SELECT * FROM expenses", "id"),
-    "shifts": ("SELECT * FROM shifts", "id"),
-    "logs": ("SELECT * FROM logs", "id"),
-    "users": ("SELECT id,username,name,role,active FROM users", "id"),
-    "settings": ("SELECT rowid AS id,k,v FROM settings WHERE k IN ('cafe_name','currency','tax_pct')", "id"),
+DEFAULT_EMAIL = ""        # no built-in account: every shop has its own, entered once in Settings
+
+SYNC_EVERY = 30          # normal cadence while online and idle
+OFFLINE_PROBE = 15       # how often the connection is checked while offline
+PROBE_TIMEOUT = 4        # a probe must answer quickly or it counts as offline
+FULL_EVERY = 600         # a full pass catches old rows that were edited or deleted
+TAIL = 500               # rows re-scanned behind the watermark on tables that get updated
+BACKOFF = (2, 5, 10, 30, 60, 120, 300)
+KEEP_SNAPSHOTS = 10
+BUCKET = "backups"
+
+# name -> (sql, id column or None, scan mode)
+#   hash   small table: every row is hashed on every pass
+#   append rows are never updated: scan past the watermark
+#   tail   rows get updated (payment status, shift end): scan the watermark minus TAIL
+TABLES = {
+    "ingredients": ("SELECT id,name,unit,stock,cost,min_stock,spoon,active FROM ingredients", "id", "hash"),
+    "products": ("SELECT id,name,category,price,active FROM products", "id", "hash"),
+    "recipe": ("SELECT product_id,ingredient_id,qty FROM recipe", None, "hash"),
+    "users": ("SELECT id,username,name,role,active FROM users", "id", "hash"),
+    "settings": ("SELECT rowid AS id,k,v FROM settings WHERE k IN ('cafe_name','currency','tax_pct')", "id", "hash"),
+    "sales": ("SELECT * FROM sales", "id", "tail"),
+    "sale_items": ("SELECT * FROM sale_items", "id", "append"),
+    "drawer": ("SELECT * FROM drawer", "id", "append"),
+    "stock_moves": ("SELECT * FROM stock_moves", "id", "append"),
+    "expenses": ("SELECT * FROM expenses", "id", "append"),
+    "shifts": ("SELECT * FROM shifts", "id", "tail"),
+    "logs": ("SELECT * FROM logs", "id", "append"),
+    "orders": ("SELECT * FROM orders", "id", "tail"),
+    "order_items": ("SELECT * FROM order_items", "id", "append"),
 }
-STATUS = {"configured": False, "online": None, "last_ok": None, "last_error": None, "pending": 0, "last_backup": None}
+
+STATUS = {
+    "configured": False, "online": None, "last_ok": None, "last_error": None, "pending": 0,
+    "last_backup": None, "auth_error": False, "dirty": 0,
+    "snapshots": 0, "last_snapshot": None, "snapshot_remote": False, "snapshot_error": None,
+}
 _tok = {"t": None, "exp": 0}
 _wake = threading.Event()
+_SIG = {"v": 0}          # bumped by every database write
+_SEEN = [0]              # the value the sync thread last pushed
+_LAST_FULL = [0.0]
+_CTX = {"connf": None, "lock": None, "version": "1", "dir": None, "bdir": None, "machine": ""}
 
-def _req(method, url, key, token=None, body=None, extra=None):
-    h = {"apikey": key, "Content-Type": "application/json"}
+
+# ---------- small helpers ----------
+def _now():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _iso():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _req(method, url, key, token=None, body=None, extra=None, raw=None):
+    h = {"apikey": key}
     h["Authorization"] = "Bearer " + (token or key)
+    if raw is not None:
+        data = raw
+    elif body is not None:
+        data = json.dumps(body).encode()
+        h["Content-Type"] = "application/json"
+    else:
+        data = None
     h.update(extra or {})
-    r = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None, h, method=method)
+    r = urllib.request.Request(url, data, h, method=method)
     try:
         with urllib.request.urlopen(r, timeout=25) as f:
-            raw = f.read()
-            return json.loads(raw) if raw else None
+            out = f.read()
+            return json.loads(out) if out else None
     except urllib.error.HTTPError as e:
         raise RuntimeError("HTTP %d %s" % (e.code, e.read().decode("utf8", "replace")[:200]))
+
 
 def _cfg(c):
     g = lambda k, d="": (c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone() or [d])[0]
     return {"url": g("sync_url", DEFAULT_URL).rstrip("/"), "key": g("sync_key", DEFAULT_KEY),
-            "email": g("sync_email", DEFAULT_EMAIL), "pw": g("sync_pw"), "on": g("sync_on", "1") == "1"}
+            "email": g("sync_email", DEFAULT_EMAIL).strip(), "pw": g("sync_pw"),
+            "cafe": g("cafe_name", "").strip(), "on": g("sync_on", "1") == "1"}
+
+
+def _ready(cfg):
+    """Sync runs only when this shop's own account is complete: its email, its password, and the
+    switch on. A password alone must never start it, because there is no account to send to."""
+    return bool(cfg) and bool(cfg.get("email")) and bool(cfg.get("pw")) and bool(cfg.get("on"))
+
+
+def _device_name(cfg):
+    """How this shop appears in the cloud: its cafe name and the machine code. Never the login
+    email, which is private to the shop's account and the same field every shop would show."""
+    cafe = (cfg.get("cafe") or "").strip() or "Cafe"
+    mc = (_CTX.get("machine") or "").strip()
+    return "%s (%s)" % (cafe, mc) if mc else cafe
+
+
+def _read_cfg():
+    if not _CTX["connf"]:
+        return None
+    with _CTX["lock"], _CTX["connf"]() as c:
+        return _cfg(c)
+
+
+def _setting(k, default=""):
+    with _CTX["lock"], _CTX["connf"]() as c:
+        r = c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+        return r[0] if r else default
+
+
+def _set_setting(k, v):
+    with _CTX["lock"], _CTX["connf"]() as c:
+        c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, str(v)))
+
+
+def probe(cfg):
+    """True when the network answered at all. A 401 still means we are online."""
+    try:
+        r = urllib.request.Request(cfg["url"] + "/rest/v1/", headers={"apikey": cfg["key"], "Authorization": "Bearer " + cfg["key"]})
+        with urllib.request.urlopen(r, timeout=PROBE_TIMEOUT) as f:
+            f.read(1)
+        return True
+    except urllib.error.HTTPError:
+        return True
+    except Exception:
+        return False
+
 
 def _login(cfg):
     if _tok["t"] and time.time() < _tok["exp"] - 120:
@@ -57,33 +154,50 @@ def _login(cfg):
     _tok["t"], _tok["exp"] = r["access_token"], time.time() + int(r.get("expires_in", 3600))
     return _tok["t"]
 
-def _iso():
-    return datetime.now(timezone.utc).isoformat()
 
-def _snapshot(c):
-    rows = {}
-    for tbl, (sql, idc) in TABLES.items():
-        for i, r in enumerate(c.execute(sql).fetchall()):
+# ---------- what to upload ----------
+def _collect(c, full):
+    """Rows that may need uploading, plus the highest id seen per table."""
+    rows, top = {}, {}
+    for tbl, (sql, idc, mode) in TABLES.items():
+        wm = int(_setting_from(c, "sync_wm_" + tbl, "0") or 0)
+        if mode == "hash" or full:
+            rs = c.execute(sql).fetchall()
+        elif mode == "append":
+            rs = c.execute(sql + " WHERE id > ?", (wm,)).fetchall()
+        else:
+            rs = c.execute(sql + " WHERE id > ?", (max(0, wm - TAIL),)).fetchall()
+        for r in rs:
             d = {k: r[k] for k in r.keys()}
-            if idc: rid = d[idc]
-            else: rid = d["product_id"] * 1000000 + d["ingredient_id"]
+            rid = int(d[idc]) if idc else int(d["product_id"]) * 1000000 + int(d["ingredient_id"])
             blob = json.dumps(d, sort_keys=True, ensure_ascii=False)
             rows[(tbl, rid)] = (d, hashlib.md5(blob.encode()).hexdigest())
-    return rows
+            if idc:
+                top[tbl] = max(top.get(tbl, 0), int(d[idc] or 0))
+    return rows, top
 
-def sync_once(connf, lock, version="1"):
+
+def _setting_from(c, k, default=""):
+    r = c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone()
+    return r[0] if r else default
+
+
+def sync_once(connf, lock, version="1", full=False):
+    """One push pass. Returns True when the cloud took everything."""
+    global _LAST_FULL
     with lock, connf() as c:
-        c.execute("CREATE TABLE IF NOT EXISTS sync_state(tbl TEXT, id INTEGER, h TEXT, PRIMARY KEY(tbl,id))")
         cfg = _cfg(c)
-        STATUS["configured"] = bool(cfg["pw"]) and cfg["on"]
+        STATUS["configured"] = _ready(cfg)
         if not STATUS["configured"]:
-            return
-        snap = _snapshot(c)
+            STATUS["online"] = None
+            STATUS["pending"] = 0
+            return False
+        c.execute("CREATE TABLE IF NOT EXISTS sync_state(tbl TEXT, id INTEGER, h TEXT, PRIMARY KEY(tbl,id))")
+        snap, top = _collect(c, full)
         state = {(r[0], r[1]): r[2] for r in c.execute("SELECT tbl,id,h FROM sync_state")}
-        last_b = (c.execute("SELECT v FROM settings WHERE k='sync_last_backup'").fetchone() or [None])[0]
-    full = (not last_b) or (time.time() - float(last_b) > 86400)
-    todo = [k for k, v in snap.items() if full or state.get(k) != v[1]]
-    gone = [k for k in state if k not in snap]
+        last_b = _setting_from(c, "sync_last_backup", "")
+    todo = [k for k, v in snap.items() if state.get(k) != v[1]]
+    gone = [k for k in state if k not in snap] if full else []
     STATUS["pending"] = len(todo) + len(gone)
     try:
         tok = _login(cfg)
@@ -100,31 +214,185 @@ def sync_once(connf, lock, version="1"):
             _req("DELETE", base + "records?tbl=eq.%s&id=eq.%d" % (t, n), cfg["key"], tok, extra={"Prefer": "return=minimal"})
             with lock, connf() as c:
                 c.execute("DELETE FROM sync_state WHERE tbl=? AND id=?", (t, n))
-        patch = {"last_sync": _iso(), "app_version": version, "note": "ok"}
+            STATUS["pending"] -= 1
+        patch = {"last_sync": _iso(), "app_version": version, "note": "ok"}  # only columns the existing table already has
         if full:
             patch["last_backup"] = patch["last_sync"]
         _req("PATCH", base + "sync_status?id=eq.1", cfg["key"], tok, patch, {"Prefer": "return=minimal"})
         with lock, connf() as c:
-            if full:
-                c.execute("INSERT OR REPLACE INTO settings VALUES('sync_last_backup',?)", (str(time.time()),))
-        STATUS.update(online=True, auth_error=False, last_ok=datetime.now().strftime("%Y-%m-%d %H:%M:%S"), last_error=None, pending=0)
+            for tbl, mx in top.items():
+                c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", ("sync_wm_" + tbl, str(mx)))
+        STATUS.update(online=True, auth_error=False, last_ok=_now(), last_error=None, pending=0)
         if full:
             STATUS["last_backup"] = STATUS["last_ok"]
+            _LAST_FULL[0] = time.time()
+        return True
     except Exception as e:  # offline or rejected: keep the queue, retry later
         _tok["t"] = None
-        bad = str(e).startswith("AUTH ")
-        STATUS.update(online=False, auth_error=bad, last_error=str(e)[:200])
+        STATUS.update(online=False, auth_error=str(e).startswith("AUTH "), last_error=str(e)[:200])
+        return False
 
-def start(connf, lock, version="1"):
-    def loop():
-        while True:
+
+# ---------- database snapshots ----------
+def _prune_local(bdir):
+    files = sorted(f for f in os.listdir(bdir) if f.startswith("cafe-") and f.endswith(".db"))
+    for f in files[:-KEEP_SNAPSHOTS]:
+        try:
+            os.remove(os.path.join(bdir, f))
+        except OSError:
+            pass
+    return [f for f in sorted(os.listdir(bdir)) if f.startswith("cafe-") and f.endswith(".db")]
+
+
+def _upload_snapshot(cfg, path, name):
+    tok = _login(cfg)
+    data = open(path, "rb").read()
+    _req("POST", "%s/storage/v1/object/%s/%s" % (cfg["url"], BUCKET, name), cfg["key"], tok, raw=data,
+         extra={"x-upsert": "true", "Content-Type": "application/octet-stream"})
+    _req("POST", cfg["url"] + "/rest/v1/backups", cfg["key"], tok,
+         [{"name": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest(),
+           "device": _device_name(cfg), "created_at": _iso()}],
+         {"Prefer": "return=minimal,resolution=merge-duplicates"})
+    # keep the newest KEEP_SNAPSHOTS in the cloud too
+    try:
+        old = _req("GET", cfg["url"] + "/rest/v1/backups?select=name&order=created_at.desc&offset=%d" % KEEP_SNAPSHOTS, cfg["key"], tok) or []
+        for row in old:
+            n = row.get("name")
+            if not n:
+                continue
             try:
-                sync_once(connf, lock, version)
-            except Exception as e:
-                STATUS["last_error"] = str(e)[:200]
-            _wake.wait(SYNC_EVERY); _wake.clear()
-    threading.Thread(target=loop, daemon=True).start()
+                _req("DELETE", "%s/storage/v1/object/%s/%s" % (cfg["url"], BUCKET, n), cfg["key"], tok, extra={"Prefer": "return=minimal"})
+            except RuntimeError:
+                pass
+            _req("DELETE", cfg["url"] + "/rest/v1/backups?name=eq." + n, cfg["key"], tok, extra={"Prefer": "return=minimal"})
+    except RuntimeError:
+        pass  # pruning is housekeeping, never a reason to call the snapshot failed
+
+
+def _explain(e):
+    s = str(e)
+    if "HTTP 404" in s:
+        return "no_bucket_or_table"
+    if "HTTP 400" in s and "Bucket" in s:
+        return "no_bucket_or_table"
+    return s[:200]
+
+
+def snapshot_now(reason="manual"):
+    """Copy cafe.db in the background. Never blocks a sale, a receipt or a request."""
+    if not _CTX["connf"]:
+        return
+    threading.Thread(target=_snapshot, args=(reason,), daemon=True).start()
+
+
+def _snapshot(reason):
+    d = _CTX["dir"]
+    if not d:
+        return
+    bdir = _CTX.get("bdir") or os.path.join(d, "backups")  # the owner's hidden backup folder
+    try:
+        os.makedirs(bdir, exist_ok=True)
+    except OSError:
+        return
+    name = "cafe-%s-%03d.db" % (datetime.now().strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 1000)
+    path = os.path.join(bdir, name)
+    try:
+        with _CTX["lock"]:
+            src = _CTX["connf"]()
+            try:
+                dst = _CTX["connf"](path + ".part")  # same driver and key as the live database
+                src.backup(dst)
+                dst.close()
+            finally:
+                src.close()
+        os.replace(path + ".part", path)
+    except Exception as e:
+        STATUS["snapshot_error"] = str(e)[:200]
+        return
+    STATUS["snapshots"] = len(_prune_local(bdir))
+    STATUS["last_snapshot"] = _now()
+    STATUS["snapshot_error"] = None
+    cfg = _read_cfg()
+    if not cfg or not STATUS["configured"]:
+        STATUS["snapshot_remote"] = False
+        return
+    try:
+        _upload_snapshot(cfg, path, name)
+        STATUS["snapshot_remote"] = True
+        STATUS["last_backup"] = _now()
+        _set_setting("sync_last_backup", str(time.time()))
+    except Exception as e:
+        STATUS["snapshot_remote"] = False
+        STATUS["snapshot_error"] = _explain(e)
+
+
+def _daily_snapshot_due():
+    lb = STATUS.get("last_snapshot")
+    if not lb:
+        return True
+    try:
+        return (datetime.now() - datetime.strptime(lb, "%Y-%m-%d %H:%M:%S")).total_seconds() > 86400
+    except ValueError:
+        return True
+
+
+# ---------- the background thread ----------
+def touch():
+    """Called after every database write. Marks the data dirty and wakes the thread."""
+    _SIG["v"] += 1
+    STATUS["dirty"] = _SIG["v"] - _SEEN[0]
+    _wake.set()
+
 
 def poke():
+    """Force a pass now (settings changed, manual button)."""
     _tok["t"] = None
-    _wake.set()
+    touch()
+
+
+def _loop():
+    backoff_i = 0
+    while True:
+        wait = SYNC_EVERY
+        try:
+            cfg = _read_cfg()
+            ready = _ready(cfg)
+            STATUS["configured"] = ready
+            if not ready:
+                wait = 60
+            else:
+                offline = STATUS["online"] is False
+                reconnect = offline and probe(cfg)
+                full_due = time.time() - _LAST_FULL[0] > FULL_EVERY
+                due = reconnect or full_due or _SIG["v"] != _SEEN[0] or STATUS["pending"] > 0 or STATUS["online"] is None
+                if due:
+                    ok = sync_once(_CTX["connf"], _CTX["lock"], _CTX["version"], full=(reconnect or full_due))
+                    if ok:
+                        backoff_i = 0
+                        _SEEN[0] = _SIG["v"]
+                        STATUS["dirty"] = 0
+                        if reconnect:
+                            snapshot_now("reconnect")
+                        elif _daily_snapshot_due():
+                            snapshot_now("daily")
+                    else:
+                        wait = BACKOFF[min(backoff_i, len(BACKOFF) - 1)] * (1 + random.random() * 0.25)
+                        backoff_i += 1
+                elif offline:
+                    wait = OFFLINE_PROBE
+        except Exception as e:
+            STATUS["last_error"] = str(e)[:200]
+            wait = BACKOFF[min(backoff_i, len(BACKOFF) - 1)]
+            backoff_i += 1
+        if _wake.wait(wait):
+            time.sleep(2)  # a burst of writes becomes one push
+        _wake.clear()
+
+
+def start(connf, lock, version="1", data_dir=None, backup_dir=None, machine=""):
+    _CTX.update(connf=connf, lock=lock, version=version, dir=data_dir, bdir=backup_dir,
+                machine=machine or "")
+    if _CTX.get("running"):        # a second call (a first-run activation, a renewal) must not add a loop
+        return
+    _CTX["running"] = True
+    threading.Thread(target=_loop, daemon=True).start()

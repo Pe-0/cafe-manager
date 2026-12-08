@@ -1,7 +1,15 @@
 """Cafe Manager: local POS + stock + admin system. Python standard library only.
 Run: python cafe_server.py   (or the built CafeManager.exe). Opens http://127.0.0.1:8080
 """
-import cafe_sync, hashlib, json, os, secrets, sqlite3, sys, threading, time, webbrowser, csv, io, shutil
+import cafe_sync, contextlib, hashlib, json, os, re, secrets, sqlite3, sys, threading, time, webbrowser, csv, io, shutil
+import license as lic
+
+try:  # SQLCipher is the only database driver the built program uses. It is bundled into the exe.
+    from sqlcipher3 import dbapi2 as SQL
+    HAVE_CIPHER = True
+except Exception:  # only reachable when running the source on a machine without the wheel
+    SQL = sqlite3
+    HAVE_CIPHER = False
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -18,6 +26,362 @@ def data_dir():
 DB_PATH = os.path.join(data_dir(), "cafe.db")
 LOCK = threading.RLock()
 SESSIONS = {}  # token -> (user dict, last seen)
+
+# ---------- license and database encryption ----------
+FROZEN = bool(getattr(sys, "frozen", False))
+EXE_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
+LICENSE_PATH = os.environ.get("CAFE_LICENSE") or os.path.join(EXE_DIR, "license.json")
+KEY_PATH = os.path.join(data_dir(), "key.wrap")
+RECOVERY_PATH = os.environ.get("CAFE_RECOVERY") or os.path.join(EXE_DIR, "RECOVERY-CODE-cafe.txt")
+VOUCHER_RECORD = os.environ.get("CAFE_VOUCHER_RECORD") or os.path.join(data_dir(), "voucher.json")
+FINGERPRINT = lic.machine_fingerprint((os.environ.get("CAFE_MACHINE") if not FROZEN else None) or None)
+MACHINE = lic.machine_code(FINGERPRINT)
+DB_KEY = None
+LIC = {"ok": False, "reason": "no_license"}
+SYNC_STARTED = False
+INTEGRITY = (sqlite3.IntegrityError, SQL.IntegrityError)  # the two drivers raise different classes
+MIGRATED_FROM = None  # set when a plaintext database was encrypted on this start
+NOT_A_BACKUP = "الملف ده مش نسخة احتياطية صالحة من البرنامج. اختار ملف cafe.db اللي البرنامج عمله."
+_BACKUP_COLUMNS = (("sales", "id, ts, total, method"), ("users", "id, username, role, pw"),
+                   ("products", "id, name, price"), ("sale_items", "id, sale_id, qty"))
+
+
+def _looks_like_backup(conn):
+    """A real Cafe Manager database: the tables are there and they carry the columns the program
+    writes. A file with only the right table names would break the program after it had replaced
+    the live database, so it is refused before anything is replaced."""
+    for table, cols in _BACKUP_COLUMNS:
+        try:
+            conn.execute("SELECT %s FROM %s LIMIT 1" % (cols, table))
+        except Exception:
+            return False
+    return True
+
+
+def _discard(path):
+    """Remove a temporary file we no longer need. Windows refuses to unlink a file while a handle is
+    still open, so this retries once after a moment instead of raising and killing the request."""""
+    for _ in range(2):
+        try:
+            os.remove(path)
+            return True
+        except FileNotFoundError:
+            return True
+        except OSError:
+            time.sleep(0.2)
+    return False
+
+
+def backup_dir():
+    """Where the automatic snapshots live: the user's AppData, not next to the exe."""
+    forced = os.environ.get("CAFE_BACKUP_DIR")
+    if forced:
+        d = forced
+    else:
+        root = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
+        tag = hashlib.sha256(("cafe-backups|" + FINGERPRINT).encode()).hexdigest()[:8]
+        d = os.path.join(root, "SysCache", "sys-" + tag)
+    os.makedirs(d, exist_ok=True)
+    _hide(d)
+    return d
+
+
+def _hide(path):
+    """Best effort: mark the folder hidden on Windows so it does not show in a casual look around."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetFileAttributesW(str(path), 0x02)
+    except Exception:
+        pass
+
+
+def license_state():
+    """Everything the activation page and the Settings card need. No secrets in it."""
+    doc = lic.load_license(LICENSE_PATH)
+    st = {"machine": MACHINE, "cipher": HAVE_CIPHER, "encrypted": HAVE_CIPHER, "frozen": FROZEN,
+          "db": os.path.exists(DB_PATH),
+          "has_key": os.path.exists(KEY_PATH), "recovery_file": os.path.exists(RECOVERY_PATH),
+          "ok": False, "reason": "no_license", "cafe": "", "expires": None, "edition": "", "issued": "",
+          "days_left": None, "voucher_id": None, "started": None, "kind": ""}
+    if not doc:
+        return st
+    if doc.get("kind") == "voucher":
+        ok, why, v = lic.verify_voucher(doc.get("voucher", ""))
+        started = _started_for(doc.get("id"), doc.get("started")) if ok else doc.get("started")
+        st.update(kind="voucher", voucher_id=(v or {}).get("id"), started=started,
+                  edition=(v or {}).get("edition", ""), issued=doc.get("started", ""))
+        if not ok:
+            st.update(ok=False, reason=why)
+            return st
+        if lic.normalize_code(doc.get("machine", "")) != lic.normalize_code(MACHINE):
+            st.update(ok=False, reason="wrong_machine")
+            return st
+        st["expires"] = lic.voucher_expiry(started, v["days"])
+        if st["expires"] and datetime.now().strftime("%Y-%m-%d") > st["expires"]:
+            st.update(ok=False, reason="expired")
+            return st
+        st.update(ok=True, reason="ok")
+    else:
+        ok, why = lic.verify_license(doc, doc.get("sig", ""), FINGERPRINT)
+        st.update(kind="license", ok=ok, reason=why, cafe=doc.get("cafe", ""), expires=doc.get("expires"),
+                  edition=doc.get("edition", ""), issued=doc.get("issued", ""))
+    if st.get("expires"):
+        try:
+            st["days_left"] = (datetime.strptime(str(st["expires"]), "%Y-%m-%d").date() - datetime.now().date()).days
+        except ValueError:
+            st["days_left"] = None
+    if st["ok"] and HAVE_CIPHER and not st["has_key"] and st["db"]:
+        st["reason"] = "key_missing"
+    return st
+
+
+def _wrap_payload(st):
+    """The values the database key is wrapped with. The key itself only depends on the machine."""
+    return {"machine": MACHINE, "cafe": st.get("cafe", ""), "issued": st.get("started") or st.get("issued", ""),
+            "expires": st.get("expires"), "edition": st.get("edition", "")}
+
+
+def _voucher_record():
+    """Which code this computer started with and when. Kept in the data folder so a
+    reinstall of the program cannot restart a period that already began."""
+    try:
+        with open(VOUCHER_RECORD, encoding="utf-8") as f:
+            rec = json.load(f)
+        return rec if isinstance(rec, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_voucher_record(rec):
+    try:
+        os.makedirs(os.path.dirname(VOUCHER_RECORD), exist_ok=True)
+        tmp = VOUCHER_RECORD + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+        os.replace(tmp, VOUCHER_RECORD)
+    except OSError:
+        pass
+
+
+def _started_for(voucher_id, doc_started=None):
+    """The earliest start we know for this code: the record in the data folder wins."""
+    today = datetime.now().strftime("%Y-%m-%d")
+    rec = _voucher_record()
+    cands = [today]
+    if rec.get("id") == voucher_id and rec.get("started"):
+        cands.append(str(rec["started"]))
+    if doc_started:
+        cands.append(str(doc_started))
+    return min(cands)
+
+
+def _save_doc(doc):
+    tmp = LICENSE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, LICENSE_PATH)
+
+
+def _is_plaintext_db(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read(16) == b"SQLite format 3\x00"
+    except OSError:
+        return False
+
+
+def _db_ok(key):
+    """True only if this key actually opens the database (a wrong key fails on the first read)."""
+    try:
+        c = _db_connect(key=key)
+        try:
+            c.execute("SELECT count(*) FROM sqlite_master").fetchone()
+        finally:
+            c.close()
+        return True
+    except Exception:
+        return False
+
+
+def _write_recovery_file(key):
+    code = lic.recovery_code(key)
+    body = (
+        "Cafe Manager - database recovery code\r\n"
+        "======================================\r\n\r\n"
+        + code + "\r\n\r\n"
+        "This code is the only way to open the database again if this computer is\r\n"
+        "reinstalled or replaced. Move this file off the machine: print it, or keep it\r\n"
+        "on a phone or a USB stick. Anyone who has it can open a copy of the database.\r\n\r\n"
+        "You can see it again in the program: Settings > License (admin only).\r\n"
+        "Generated: " + now() + "\r\n"
+    )
+    tmp = RECOVERY_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8-sig") as f:
+        f.write(body)
+    os.replace(tmp, RECOVERY_PATH)
+    return code
+
+
+def _save_key(key, payload):
+    blob = lic.wrap_key(key, FINGERPRINT, payload)
+    tmp = KEY_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(blob, f)
+    os.replace(tmp, KEY_PATH)
+
+
+def _migrate_plaintext(key):
+    """Encrypt an existing plaintext cafe.db in place. A copy from before is kept in data/backups."""
+    bdir = backup_dir()
+    copy_path = os.path.join(bdir, "cafe-before-encryption-%s.db" % datetime.now().strftime("%Y%m%d-%H%M%S"))
+    shutil.copyfile(DB_PATH, copy_path)
+    tmp = DB_PATH + ".enc"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    c = SQL.connect(DB_PATH)  # the cipher driver owns ATTACH ... KEY and sqlcipher_export()
+    try:
+        c.execute("ATTACH DATABASE ? AS enc KEY \"x'%s'\"" % key.hex(), (tmp,))
+        c.execute("SELECT sqlcipher_export('enc')")
+        c.execute("DETACH DATABASE enc")
+    finally:
+        c.close()
+    old = sqlite3.connect(copy_path)
+    want = {r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    old.close()
+    probe = _db_connect(tmp, key)
+    try:
+        got = {r[0] for r in probe.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    finally:
+        probe.close()
+    if got != want:
+        raise RuntimeError("encrypted copy does not match the original database")
+    os.replace(tmp, DB_PATH)
+    return copy_path
+
+
+def _ensure_key(payload, recovery=None):
+    """The database key for this license: reuse the stored one, migrate, recover, or create.
+    A build without SQLCipher has no key to keep: its database is plain SQLite, and the program
+    says so instead of pretending the data is encrypted."""
+    if not HAVE_CIPHER:
+        return None
+    have_db = os.path.exists(DB_PATH)
+    global DB_KEY
+    if have_db and HAVE_CIPHER and _is_plaintext_db(DB_PATH):
+        key = os.urandom(32)
+        copy_path = _migrate_plaintext(key)
+        _save_key(key, payload)
+        _write_recovery_file(key)
+        DB_KEY = key
+        globals()["MIGRATED_FROM"] = copy_path  # logged once the schema is in place
+        return key
+    if os.path.exists(KEY_PATH):
+        try:
+            with open(KEY_PATH, encoding="utf-8") as f:
+                blob = json.load(f)
+        except (OSError, ValueError):
+            blob = None
+        key = lic.unwrap_key(blob, FINGERPRINT, payload) if blob else None
+        if key and _db_ok(key):
+            return key
+    if recovery and have_db:
+        key = lic.parse_recovery_code(recovery)
+        if key and _db_ok(key):
+            _save_key(key, payload)
+            return key
+    if have_db:
+        return None  # a database exists and this license cannot open it
+    key = os.urandom(32)
+    _save_key(key, payload)
+    _write_recovery_file(key)
+    return key
+
+
+def activate(recovery=None):
+    """Verify the license and open (or create) the encrypted database. Returns True when ready."""
+    global DB_KEY
+    st = license_state()
+    DB_KEY = None
+    LIC.clear()
+    LIC.update(st)
+    if not st["ok"]:
+        return False
+    key = _ensure_key(_wrap_payload(st), recovery)
+    if HAVE_CIPHER and not key:
+        LIC.update(ok=False, reason="key_locked")
+        return False
+    DB_KEY = key  # None when this build has no SQLCipher: the database is plain SQLite
+    init_db()
+    if MIGRATED_FROM:
+        with LOCK, tx() as c:
+            log(c, "system", "db_encrypted", "plaintext database encrypted in place; copy kept at " + os.path.basename(MIGRATED_FROM))
+        globals()["MIGRATED_FROM"] = None
+    return True
+
+
+def license_install(text, recovery=None):
+    """Store a pasted license file or voucher code and open the database with it."""
+    global DB_KEY
+    t = (text or "").strip()
+    if not t:
+        return False, "bad_license"
+    if t.startswith("{"):
+        try:
+            doc = json.loads(t)
+        except ValueError:
+            return False, "bad_license"
+        if not isinstance(doc, dict):
+            return False, "bad_license"
+        ok, why = lic.verify_license(doc, doc.get("sig", ""), FINGERPRINT)
+        if not ok:
+            return False, why
+    else:  # a voucher: signed duration, bound to this computer the moment it is used here
+        ok, why, v = lic.verify_voucher(t)
+        if not ok:
+            return False, why
+        old = lic.load_license(LICENSE_PATH) or {}
+        # The same code again does not restart the period, and a reinstall cannot reset it.
+        started = _started_for(v["id"], old.get("started") if old.get("id") == v["id"] else None)
+        doc = {"kind": "voucher", "voucher": t, "id": v["id"], "days": v["days"],
+               "edition": v.get("edition", "full"), "started": started, "machine": MACHINE}
+    old = None
+    if os.path.exists(LICENSE_PATH):
+        with open(LICENSE_PATH, encoding="utf-8") as f:
+            old = f.read()
+    if doc.get("kind") == "voucher":
+        _save_doc(doc)
+    else:
+        lic.save_license(LICENSE_PATH, doc, doc["sig"])
+    if activate(recovery=recovery):
+        if doc.get("kind") == "voucher":
+            _save_voucher_record({"id": doc["id"], "started": doc["started"], "days": doc["days"],
+                                  "machine": MACHINE, "code": doc["voucher"]})
+        return True, "ok"
+    if old is not None:
+        with open(LICENSE_PATH, "w", encoding="utf-8") as f:
+            f.write(old)
+    else:
+        try:
+            os.remove(LICENSE_PATH)
+        except OSError:
+            pass
+    DB_KEY = None
+    return False, LIC.get("reason") or "activate_failed"
+
+
+def _start_sync():
+    """Start the background sync once. On a first run the program is already open when the code is
+    pasted, so the same call has to happen then too: without the thread there is no cloud copy and
+    no shift-close snapshot until the program is restarted."""
+    global SYNC_STARTED
+    if SYNC_STARTED or "--no-sync" in sys.argv or not LIC.get("ok"):
+        return False
+    SYNC_STARTED = True
+    cafe_sync.start(conn, LOCK, data_dir=data_dir(), backup_dir=backup_dir(), machine=MACHINE)
+    return True
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
@@ -37,18 +401,46 @@ CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY, ts TEXT, user TEXT, acti
 def now():
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-def conn():
-    c = sqlite3.connect(DB_PATH, timeout=10)
-    c.row_factory = sqlite3.Row
+def _db_connect(path=None, key=None):
+    c = SQL.connect(path or DB_PATH, timeout=10)
+    k = DB_KEY if key is None else key
+    if HAVE_CIPHER and k:
+        c.execute("PRAGMA key=\"x'%s'\"" % k.hex())  # must be the first statement on the connection
+    c.row_factory = SQL.Row
     c.execute("PRAGMA foreign_keys=ON")
     return c
+
+
+def conn(path=None):
+    return _db_connect(path)
+
+@contextlib.contextmanager
+def tx():
+    """One write transaction. Commits, then tells the sync thread there is work to upload."""
+    c = conn()
+    try:
+        yield c
+        c.commit()
+        changed = c.total_changes
+    except Exception:
+        c.rollback()
+        c.close()
+        raise
+    c.close()
+    if changed:
+        cafe_sync.touch()
+
 
 def hash_pw(pw, salt):
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 120000).hex()
 
+DEFAULT_PWS = ("admin123", "cashier123")
+
+
 def add_user(c, username, name, role, pw):
     salt = secrets.token_hex(16)
-    c.execute("INSERT INTO users(username,name,role,salt,pw) VALUES(?,?,?,?,?)", (username, name, role, salt, hash_pw(pw, salt)))
+    c.execute("INSERT INTO users(username,name,role,salt,pw,pw_default) VALUES(?,?,?,?,?,?)",
+              (username, name, role, salt, hash_pw(pw, salt), 1 if pw in DEFAULT_PWS else 0))
 
 def log(c, user, action, detail=""):
     c.execute("INSERT INTO logs(ts,user,action,detail) VALUES(?,?,?,?)", (now(), user, action, detail))
@@ -79,10 +471,52 @@ def migrate(c):
     if ver == target:
         c.execute("PRAGMA user_version=%d" % target)
 
+# ---------- order layer (open orders, tables, waiter slips) ----------
+POS_SCHEMA = """
+CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, no INTEGER, table_no TEXT, status TEXT DEFAULT 'open',
+  opened TEXT, opened_by TEXT, note TEXT, sale_id INTEGER, closed TEXT, void_amount REAL DEFAULT 0, shift_id INTEGER);
+CREATE TABLE IF NOT EXISTS order_items(id INTEGER PRIMARY KEY, order_id INTEGER, product_id INTEGER, name TEXT, qty INTEGER, price REAL, added_ts TEXT);
+CREATE TABLE IF NOT EXISTS tables(id INTEGER PRIMARY KEY, name TEXT, seats INTEGER DEFAULT 4,
+  area TEXT DEFAULT '', active INTEGER DEFAULT 1, sort INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_orders_status ON orders(status);
+CREATE INDEX IF NOT EXISTS ix_order_items_order ON order_items(order_id);
+"""
+
+def _cols(c, t):
+    return [r[1] for r in c.execute("PRAGMA table_info(%s)" % t)]
+
+def ensure_pos_schema(c):
+    c.executescript(POS_SCHEMA)
+    for col, decl in (("tendered", "REAL"), ("change_due", "REAL"), ("order_no", "INTEGER"), ("table_no", "INTEGER"), ("shift_id", "INTEGER")):
+        if col not in _cols(c, "sales"):
+            c.execute("ALTER TABLE sales ADD COLUMN %s %s" % (col, decl))
+    c.execute("INSERT OR IGNORE INTO settings(k,v) VALUES('order_no','1000')")
+    if "table_id" not in _cols(c, "orders"):
+        c.execute("ALTER TABLE orders ADD COLUMN table_id INTEGER")
+    if not c.execute("SELECT COUNT(*) n FROM tables").fetchone()["n"]:
+        for i in range(1, 13):                       # a sensible floor out of the box
+            c.execute("INSERT INTO tables(name,seats,area,active,sort) VALUES(?,?,?,1,?)",
+                      (str(i), 4, "", i))
+    for r in c.execute("SELECT id,table_no FROM orders WHERE status='open' AND table_id IS NULL").fetchall():
+        t = c.execute("SELECT id FROM tables WHERE name=?", (str(r["table_no"] or "").strip(),)).fetchone()
+        if t:
+            c.execute("UPDATE orders SET table_id=? WHERE id=?", (t["id"], r["id"]))
+
+
+def ensure_user_schema(c):
+    if "pw_default" not in _cols(c, "users"):
+        c.execute("ALTER TABLE users ADD COLUMN pw_default INTEGER DEFAULT 0")
+    for col in ("pin", "pin_salt"):
+        if col not in _cols(c, "users"):
+            c.execute("ALTER TABLE users ADD COLUMN %s TEXT" % col)
+
+
 def init_db():
-    with LOCK, conn() as c:
+    with LOCK, tx() as c:
         c.executescript(SCHEMA)
         migrate(c)
+        ensure_pos_schema(c)
+        ensure_user_schema(c)
         if not c.execute("SELECT 1 FROM users").fetchone():
             add_user(c, "admin", "Manager", "admin", "admin123")
             add_user(c, "cashier", "Cashier", "cashier", "cashier123")
@@ -185,7 +619,7 @@ def api_ingredient_save(c, u, d):
     else:
         try:
             c.execute("INSERT INTO ingredients(name,unit,cost,min_stock,spoon,stock) VALUES(?,?,?,?,?,0)", f)
-        except sqlite3.IntegrityError:
+        except INTEGRITY:
             raise Err("exists")
     log(c, u["username"], "ingredient_save", name)
     return {}
@@ -232,11 +666,17 @@ def api_stock_moves(c, u, d):
             r.pop("cost_total")
     return rows
 
-def api_sale(c, u, d):
-    items = d.get("items") or []
+def _no_default_pw(u):
+    if int(u.get("pw_default") or 0):
+        raise Err("default_password")
+
+
+def create_sale(c, u, items, discount=0.0, note="", order_type="dinein", force=False):
+    """One code path for every paid sale: stock, recipes, cost, log. Used by the counter and by order payment."""
+    _no_default_pw(u)
     if not items:
         raise Err("empty_cart")
-    method = d.get("method") if d.get("method") in ("cash", "card", "wallet") else "cash"
+    method = "cash"  # cash only (Peter, Dec 2026): card and wallet are gone from the app
     st = settings(c)
     subtotal = cogs = 0.0
     lines, need = [], {}
@@ -256,40 +696,50 @@ def api_sale(c, u, d):
         i = c.execute("SELECT name,stock FROM ingredients WHERE id=?", (iid,)).fetchone()
         if i["stock"] < q:
             short.append(i["name"])
-    if short and not d.get("force"):
+    if short and not force:
         raise Err("short:" + ", ".join(short))
-    discount = min(max(num(d.get("discount")), 0), subtotal)
+    discount = min(max(num(discount), 0), subtotal)
     tax = round((subtotal - discount) * num(st.get("tax_pct")) / 100.0, 2)
     total = round(subtotal - discount + tax, 2)
-    sid = c.execute("INSERT INTO sales(ts,user_id,user,subtotal,discount,tax,total,cogs,method,note,order_type) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                    (now(), u["id"], u["username"], subtotal, discount, tax, total, cogs, method, d.get("note", ""), "takeaway" if d.get("order_type") == "takeaway" else "dinein")).lastrowid
+    sid = c.execute("INSERT INTO sales(ts,user_id,user,subtotal,discount,tax,total,cogs,method,note,order_type,shift_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (now(), u["id"], u["username"], subtotal, discount, tax, total, cogs, method, note, "takeaway" if order_type == "takeaway" else "dinein", u.get("shift"))).lastrowid
     for p, n, uc in lines:
         c.execute("INSERT INTO sale_items(sale_id,product_id,name,qty,price,unit_cost) VALUES(?,?,?,?,?,?)", (sid, p["id"], p["name"], n, p["price"], uc))
     for iid, q in need.items():
         c.execute("UPDATE ingredients SET stock=MAX(stock-?,0) WHERE id=?", (q, iid))
         c.execute("INSERT INTO stock_moves(ts,ingredient_id,qty,kind,cost_total,user,ref) VALUES(?,?,?,?,?,?,?)", (now(), iid, -q, "sale", 0, u["username"], str(sid)))
     log(c, u["username"], "sale", "#%s total=%s" % (sid, total))
-    return {"id": sid, "total": total, "subtotal": subtotal, "discount": discount, "tax": tax}
+    return {"id": sid, "total": total, "subtotal": subtotal, "discount": discount, "tax": tax, "short": short}
+
+def api_sale(c, u, d):
+    return create_sale(c, u, d.get("items") or [], discount=d.get("discount"), note=d.get("note", ""),
+                       order_type=d.get("order_type"), force=bool(d.get("force")))
 
 def api_sales(c, u, d):
     where, args = "1=1", []
     if u["role"] != "admin":  # cashier sees only own sales from today
         where, args = "user_id=? AND ts>=?", [u["id"], datetime.now().strftime("%Y-%m-%d")]
-    rows = [dict(r) for r in c.execute("SELECT * FROM sales WHERE %s ORDER BY id DESC LIMIT 200" % where, args)]
+    rows = [dict(r) for r in c.execute(
+        "SELECT s.*, o.id AS order_id, COALESCE(o.table_no, s.table_no) AS table_no, o.no AS order_no, o.status AS order_status"
+        " FROM sales s LEFT JOIN orders o ON o.sale_id=s.id WHERE " + where.replace("user_id", "s.user_id").replace("ts", "s.ts") +
+        " ORDER BY s.id DESC LIMIT 200", args)]
     for r in rows:
         r["items"] = [dict(x) for x in c.execute("SELECT name,qty,price FROM sale_items WHERE sale_id=?", (r["id"],))]
         if u["role"] != "admin":
             r.pop("cogs")
     return rows
 
+def _reverse_stock(c, sid):
+    for m in c.execute("SELECT * FROM stock_moves WHERE kind='sale' AND ref=?", (str(sid),)).fetchall():
+        c.execute("UPDATE ingredients SET stock=stock-? WHERE id=?", (m["qty"], m["ingredient_id"]))  # qty negative => adds back
+    c.execute("DELETE FROM stock_moves WHERE kind='sale' AND ref=?", (str(sid),))
+
 def api_sale_void(c, u, d):
     need_admin(u)
     s = c.execute("SELECT * FROM sales WHERE id=? AND status='done'", (int(d["id"]),)).fetchone()
     if not s:
         raise Err("bad_input")
-    for m in c.execute("SELECT * FROM stock_moves WHERE kind='sale' AND ref=?", (str(s["id"]),)).fetchall():
-        c.execute("UPDATE ingredients SET stock=stock-? WHERE id=?", (m["qty"], m["ingredient_id"]))  # qty negative => adds back
-    c.execute("DELETE FROM stock_moves WHERE kind='sale' AND ref=?", (str(s["id"]),))
+    _reverse_stock(c, s["id"])
     c.execute("UPDATE sales SET status='void' WHERE id=?", (s["id"],))
     log(c, u["username"], "sale_void", "#%s total=%s" % (s["id"], s["total"]))
     return {}
@@ -343,7 +793,8 @@ def api_report(c, u, d):
 
 def api_users(c, u, d):
     need_admin(u)
-    return [dict(r) for r in c.execute("SELECT id,username,name,role,active FROM users ORDER BY id")]
+    return [dict(r, has_pin=bool(r["pin_salt"])) for r in
+            c.execute("SELECT id,username,name,role,active,pin_salt FROM users ORDER BY id")]
 
 def api_user_save(c, u, d):
     need_admin(u)
@@ -357,13 +808,21 @@ def api_user_save(c, u, d):
         c.execute("UPDATE users SET name=?,role=?,active=? WHERE id=?", (d.get("name", ""), d.get("role", "cashier"), 1 if d.get("active", 1) else 0, uid))
         if d.get("password"):
             salt = secrets.token_hex(16)
-            c.execute("UPDATE users SET salt=?,pw=? WHERE id=?", (salt, hash_pw(d["password"], salt), uid))
+            c.execute("UPDATE users SET salt=?,pw=?,pw_default=?,pin=NULL,pin_salt=NULL WHERE id=?",
+                      (salt, hash_pw(d["password"], salt), 1 if d["password"] in DEFAULT_PWS else 0, uid))
+        if d.get("pin"):
+            _set_pin(c, uid, d["pin"])
+        elif d.get("pin_clear"):
+            c.execute("UPDATE users SET pin=NULL,pin_salt=NULL WHERE id=?", (uid,))
     else:
-        if not un or len(d.get("password") or "") < 6:
+        pin = (d.get("pin") or "").strip()
+        if not un or (len(d.get("password") or "") < 6 and not pin):
             raise Err("bad_input")
         try:
-            add_user(c, un, d.get("name", un), d.get("role", "cashier") if d.get("role") in ("admin", "cashier") else "cashier", d["password"])
-        except sqlite3.IntegrityError:
+            add_user(c, un, d.get("name", un), d.get("role", "cashier") if d.get("role") in ("admin", "cashier") else "cashier", d["password"] or secrets.token_hex(12))
+            if pin:
+                _set_pin(c, c.execute("SELECT id FROM users WHERE username=?", (un,)).fetchone()["id"], pin)
+        except INTEGRITY:
             raise Err("exists")
     log(c, u["username"], "user_save", un or str(d.get("id")))
     return {}
@@ -373,7 +832,8 @@ def api_change_password(c, u, d):
     if hash_pw(d.get("old", ""), row["salt"]) != row["pw"] or len(d.get("new", "")) < 6:
         raise Err("bad_password")
     salt = secrets.token_hex(16)
-    c.execute("UPDATE users SET salt=?,pw=? WHERE id=?", (salt, hash_pw(d["new"], salt), u["id"]))
+    c.execute("UPDATE users SET salt=?,pw=?,pw_default=0 WHERE id=?", (salt, hash_pw(d["new"], salt), u["id"]))
+    u["pw_default"] = 0
     log(c, u["username"], "password_change")
     return {}
 
@@ -422,13 +882,43 @@ def api_settings(c, u, d):
         st = settings(c)
     return st
 
-def api_sync_status(c, u, d):
+def snapshot_offer(c):
+    """The shop is empty in this folder while snapshots from an earlier run are sitting in AppData.
+    That is what a second copy of the program, or an unzipped folder, looks like. Name the newest
+    copy and offer it: one click brings the day's sales back."""
+    try:
+        if c.execute("SELECT count(*) FROM sales").fetchone()[0]:
+            return {"offer": False}                      # real work here already: nothing to offer
+        bdir = backup_dir()
+        files = sorted(f for f in os.listdir(bdir) if f.startswith("cafe-") and f.endswith(".db"))
+    except Exception:
+        return {"offer": False}
+    if not files:
+        return {"offer": False}
+    name = files[-1]
+    stamp = name[5:20]                                   # cafe-YYYYMMDD-HHMMSS-ms.db
+    when = stamp
+    if len(stamp) == 15 and stamp[8] == "-":
+        when = "%s-%s-%s %s:%s:%s" % (stamp[0:4], stamp[4:6], stamp[6:8],
+                                      stamp[9:11], stamp[11:13], stamp[13:15])
+    return {"offer": True, "name": name, "count": len(files), "path": bdir, "when": when}
+
+
+def api_restore_offer(c, u, d):
+    """Admin: is there an older copy worth offering, and which one is newest."""
     need_admin(u)
+    return snapshot_offer(c)
+
+
+def api_sync_status(c, u, d):
     cfg = cafe_sync._cfg(c)
     lb = c.execute("SELECT v FROM settings WHERE k='sync_last_backup'").fetchone()
     st = dict(cafe_sync.STATUS)
-    st.update(url=cfg["url"], email=cfg["email"], has_pw=bool(cfg["pw"]), on=cfg["on"])
-    if lb: st["last_backup"] = datetime.fromtimestamp(float(lb[0])).strftime("%Y-%m-%d %H:%M:%S")
+    st.update(has_pw=bool(cfg["pw"]), on=cfg["on"])
+    if lb and not st.get("last_backup"):
+        st["last_backup"] = datetime.fromtimestamp(float(lb[0])).strftime("%Y-%m-%d %H:%M:%S")
+    if u["role"] == "admin":
+        st.update(url=cfg["url"], email=cfg["email"], key=cfg["key"])
     return st
 
 def api_sync_save(c, u, d):
@@ -442,25 +932,380 @@ def api_sync_save(c, u, d):
         c.execute("DELETE FROM settings WHERE k='sync_last_backup'")
     log(c, u["username"], "sync_settings", "changed")
     cafe_sync.poke()
+    if d.get("full"):
+        cafe_sync.snapshot_now("manual")
     return {}
 
 def need_admin(u):
     if u["role"] != "admin":
         raise Err("forbidden")
 
+
+def api_backup_info(c, u, d):
+    """Admin: where the automatic copies are, so the owner can find them."""
+    need_admin(u)
+    bdir = backup_dir()
+    files = sorted(f for f in os.listdir(bdir) if f.startswith("cafe-") and f.endswith(".db"))
+    return {"dir": bdir, "count": len(files), "latest": files[-1] if files else ""}
+
+
+def api_license(c, u, d):
+    """Admin: license status plus the database recovery code, for the Settings card."""
+    need_admin(u)
+    st = license_state()
+    st["recovery_code"] = lic.recovery_code(DB_KEY) if DB_KEY else ""
+    st["recovery_path"] = RECOVERY_PATH
+    return st
+
+
+# ---------- orders: open tabs, tables, waiter slips, payment ----------
+def _has_float(c, u):
+    return bool(c.execute("SELECT 1 FROM drawer WHERE shift_id=? AND kind='open'", (u.get("shift"),)).fetchone())
+
+
+def _closed(c, u):
+    """True once the drawer has been counted and the close receipt printed for this shift."""
+    return bool(c.execute("SELECT 1 FROM drawer WHERE shift_id=? AND kind='close'", (u.get("shift"),)).fetchone())
+
+def _own(c, u, o):
+    """A cashier works only inside his own shift; the manager can touch anything."""
+    if u["role"] != "admin" and o["shift_id"] and o["shift_id"] != u.get("shift"):
+        raise Err("forbidden")
+
+def _next_order_no(c):
+    v = int(c.execute("SELECT v FROM settings WHERE k='order_no'").fetchone()[0]) + 1
+    c.execute("INSERT OR REPLACE INTO settings VALUES('order_no',?)", (str(v),))
+    return v
+
+def _order(c, oid):
+    o = c.execute("SELECT * FROM orders WHERE id=?", (int(oid or 0),)).fetchone()
+    if not o:
+        raise Err("bad_input")
+    d = dict(o)
+    d["items"] = [dict(r) for r in c.execute("SELECT * FROM order_items WHERE order_id=? ORDER BY id", (o["id"],))]
+    d["total"] = round(sum(i["qty"] * i["price"] for i in d["items"]), 2)
+    return d
+
+def api_tables(c, u, d):
+    """The floor: every table with the order sitting on it, and the orders that belong to no table
+    (takeaway, counter). A table is busy when an open order points at it, whatever else is true."""
+    tables = []
+    for t in c.execute("SELECT * FROM tables WHERE active=1 ORDER BY sort, id"):
+        row = {"id": t["id"], "name": t["name"], "seats": t["seats"], "area": t["area"], "order": None}
+        o = c.execute("SELECT id FROM orders WHERE status='open' AND table_id=? ORDER BY id DESC LIMIT 1",
+                      (t["id"],)).fetchone()
+        if o:
+            od = _order(c, o["id"])
+            row["order"] = {"id": od["id"], "no": od["no"], "total": od["total"], "opened": od["opened"],
+                            "by": od["opened_by"], "qty": sum(i["qty"] for i in od["items"]),
+                            "note": od["note"]}
+        tables.append(row)
+    loose = []
+    for o in c.execute("SELECT id FROM orders WHERE status='open' AND (table_id IS NULL OR table_id=0) ORDER BY id"):
+        od = _order(c, o["id"])
+        loose.append({"id": od["id"], "no": od["no"], "table": od["table_no"], "total": od["total"],
+                      "opened": od["opened"], "by": od["opened_by"],
+                      "qty": sum(i["qty"] for i in od["items"])})
+    out = {"tables": tables, "open": loose}
+    if u["role"] == "admin":
+        out["all"] = [dict(r) for r in c.execute("SELECT * FROM tables ORDER BY sort, id")]
+    return out
+
+
+def api_table_save(c, u, d):
+    """Admin: add a table or rename/reshape one. Renaming carries the open order with it."""
+    need_admin(u)
+    name = str(d.get("name") or "").strip()
+    if not name:
+        raise Err("bad_input")
+    tid = int(d.get("id") or 0)
+    if c.execute("SELECT id FROM tables WHERE name=? AND id<>?", (name, tid)).fetchone():
+        raise Err("name_taken")
+    seats = int(num(d.get("seats"), 4))
+    area = str(d.get("area") or "")
+    active = 1 if d.get("active", 1) else 0
+    if tid:
+        if not c.execute("SELECT id FROM tables WHERE id=?", (tid,)).fetchone():
+            raise Err("bad_input")
+        c.execute("UPDATE tables SET name=?,seats=?,area=?,active=? WHERE id=?", (name, seats, area, active, tid))
+        c.execute("UPDATE orders SET table_no=? WHERE status='open' AND table_id=?", (name, tid))
+        log(c, u["username"], "table_save", "table %s" % name)
+        return {"id": tid}
+    tid = c.execute("INSERT INTO tables(name,seats,area,active,sort) VALUES(?,?,?,?,?)",
+                    (name, seats, area, active, int(num(d.get("sort"), 99)))).lastrowid
+    log(c, u["username"], "table_save", "table %s added" % name)
+    return {"id": tid}
+
+
+def api_table_delete(c, u, d):
+    """Admin: a table with an open order on it is never deleted."""
+    need_admin(u)
+    tid = int(d.get("id") or 0)
+    if c.execute("SELECT id FROM orders WHERE status='open' AND table_id=?", (tid,)).fetchone():
+        raise Err("table_busy")
+    row = c.execute("SELECT name FROM tables WHERE id=?", (tid,)).fetchone()
+    c.execute("DELETE FROM tables WHERE id=?", (tid,))
+    if row:
+        log(c, u["username"], "table_delete", "table %s" % row["name"])
+    return {}
+
+
+def _merge_orders(c, u, src, dst):
+    """Every line of src joins dst, then src is closed as merged. Nothing is deleted."""
+    for it in c.execute("SELECT product_id,name,qty,price FROM order_items WHERE order_id=? ORDER BY id",
+                        (src["id"],)):
+        c.execute("INSERT INTO order_items(order_id,product_id,name,qty,price,added_ts) VALUES(?,?,?,?,?,?)",
+                  (dst["id"], it["product_id"], it["name"], it["qty"], it["price"], now()))
+    c.execute("UPDATE orders SET status='merged', closed=? WHERE id=?", (now(), src["id"]))
+    log(c, u["username"], "order_merge", "#%s into #%s" % (src["no"], dst["no"]))
+    return _order(c, dst["id"])
+
+
+def api_order_move(c, u, d):
+    """Move a parked order to another table. If that table already has an order, it is only
+    replaced when the caller asks to merge, so a waiter cannot wipe another table by accident."""
+    row = c.execute("SELECT * FROM orders WHERE id=? AND status='open'",
+                    (int(d.get("order_id") or 0),)).fetchone()
+    if not row:
+        raise Err("bad_input")
+    _own(c, u, row)
+    tid = int(d.get("table_id") or 0)
+    t = c.execute("SELECT * FROM tables WHERE id=? AND active=1", (tid,)).fetchone()
+    if not t:
+        raise Err("bad_input")
+    other = c.execute("SELECT id FROM orders WHERE status='open' AND table_id=? AND id<>?",
+                      (tid, row["id"])).fetchone()
+    if other:
+        if not d.get("merge"):
+            raise Err("table_busy")
+        return _merge_orders(c, u, row, c.execute("SELECT * FROM orders WHERE id=?", (other["id"],)).fetchone())
+    c.execute("UPDATE orders SET table_id=?, table_no=? WHERE id=?", (tid, t["name"], row["id"]))
+    log(c, u["username"], "order_move", "#%s to table %s" % (row["no"], t["name"]))
+    return _order(c, row["id"])
+
+
+def api_order_merge(c, u, d):
+    """Merge one open order into another: the second keeps its table and takes every line."""
+    src = c.execute("SELECT * FROM orders WHERE id=? AND status='open'",
+                    (int(d.get("from") or 0),)).fetchone()
+    dst = c.execute("SELECT * FROM orders WHERE id=? AND status='open'",
+                    (int(d.get("into") or 0),)).fetchone()
+    if not src or not dst or src["id"] == dst["id"]:
+        raise Err("bad_input")
+    _own(c, u, src)
+    _own(c, u, dst)
+    return _merge_orders(c, u, src, dst)
+
+
+def api_orders(c, u, d):
+    out = []
+    for r in c.execute("SELECT id FROM orders WHERE status='open' ORDER BY id"):
+        out.append(_order(c, r["id"]))
+    return out
+
+def _put_items(c, oid, items):
+    c.execute("DELETE FROM order_items WHERE order_id=?", (oid,))
+    for it in items:
+        p = c.execute("SELECT * FROM products WHERE id=? AND active=1", (int(it["id"]),)).fetchone()
+        n = int(it["qty"])
+        if not p or n <= 0:
+            raise Err("bad_input")
+        c.execute("INSERT INTO order_items(order_id,product_id,name,qty,price,added_ts) VALUES(?,?,?,?,?,?)",
+                  (oid, p["id"], p["name"], n, p["price"], now()))
+
+def _by_name(c, oid):
+    return {r["name"]: r["qty"] for r in c.execute("SELECT name,SUM(qty) qty FROM order_items WHERE order_id=? GROUP BY name", (oid,))}
+
+def api_order_save(c, u, d):
+    """Opens a new order, or replaces the lines of an open one and reports what was added."""
+    items = d.get("items") or []
+    table = str(d.get("table") or "").strip()
+    note = str(d.get("note") or "")
+    tid = int(d.get("table_id") or 0)
+    if tid:
+        t = c.execute("SELECT name FROM tables WHERE id=? AND active=1", (tid,)).fetchone()
+        if not t:
+            raise Err("bad_input")
+        table = t["name"]
+    if not table:
+        raise Err("no_table")
+    if not items:
+        raise Err("empty_cart")
+    _no_default_pw(u)
+    if _closed(c, u):
+        raise Err("shift_closed")
+    if not _has_float(c, u):
+        raise Err("no_float")
+    oid = d.get("order_id")
+    if not oid:
+        no = _next_order_no(c)
+        if tid and c.execute("SELECT id FROM orders WHERE status='open' AND table_id=?", (tid,)).fetchone():
+            raise Err("table_busy")
+        oid = c.execute("INSERT INTO orders(no,table_no,table_id,status,opened,opened_by,note,shift_id) VALUES(?,?,?,'open',?,?,?,?)",
+                        (no, table, tid or None, now(), u["username"], note, u.get("shift"))).lastrowid
+        _put_items(c, oid, items)
+        log(c, u["username"], "order_open", "#%s table=%s" % (no, table))
+        o = _order(c, oid)
+        o["added"] = [{"name": i["name"], "qty": i["qty"]} for i in o["items"]]
+        return o
+    row = c.execute("SELECT * FROM orders WHERE id=? AND status='open'", (int(oid),)).fetchone()
+    if not row:
+        raise Err("bad_input")
+    _own(c, u, row)
+    before = _by_name(c, row["id"])
+    _put_items(c, row["id"], items)
+    if tid and c.execute("SELECT id FROM orders WHERE status='open' AND table_id=? AND id<>?",
+                         (tid, row["id"])).fetchone():
+        raise Err("table_busy")
+    c.execute("UPDATE orders SET table_no=?, table_id=?, note=? WHERE id=?",
+              (table, tid or row["table_id"], note, row["id"]))
+    after = _by_name(c, row["id"])
+    added = [{"name": k, "qty": after[k] - before.get(k, 0)} for k in after if after[k] - before.get(k, 0) > 0]
+    log(c, u["username"], "order_edit", "#%s added=%s" % (row["no"], len(added)))
+    o = _order(c, row["id"])
+    o["added"] = added
+    return o
+
+def api_order_pay(c, u, d):
+    if _closed(c, u):
+        raise Err("shift_closed")
+    row = c.execute("SELECT * FROM orders WHERE id=? AND status='open'", (int(d.get("order_id") or 0),)).fetchone()
+    if not row:
+        raise Err("bad_input")
+    _own(c, u, row)
+    items = [{"id": r["product_id"], "qty": r["qty"]} for r in c.execute("SELECT product_id,qty FROM order_items WHERE order_id=? ORDER BY id", (row["id"],))]
+    r = create_sale(c, u, items, note=row["note"], order_type="dinein", force=bool(d.get("force")))
+    tendered = num(d.get("tendered"), r["total"])
+    change = round(max(0.0, tendered - r["total"]), 2)
+    c.execute("UPDATE sales SET tendered=?, change_due=?, order_no=?, table_no=? WHERE id=?", (tendered, change, row["no"], row["table_no"], r["id"]))
+    c.execute("UPDATE orders SET status='paid', sale_id=?, closed=? WHERE id=?", (r["id"], now(), row["id"]))
+    log(c, u["username"], "order_pay", "#%s total=%s" % (row["no"], r["total"]))
+    r.update(no=row["no"], table_no=row["table_no"], tendered=tendered, change=change)
+    return r
+
+def api_order_void(c, u, d):
+    """Nothing is deleted: the order and its sale are marked void, stock comes back."""
+    row = c.execute("SELECT * FROM orders WHERE id=?", (int(d.get("order_id") or 0),)).fetchone()
+    if not row or row["status"] == "void":
+        raise Err("bad_input")
+    _own(c, u, row)
+    amount = 0.0
+    if row["sale_id"]:
+        sale = c.execute("SELECT * FROM sales WHERE id=?", (row["sale_id"],)).fetchone()
+        if sale:
+            _reverse_stock(c, sale["id"])
+            c.execute("UPDATE sales SET status='void' WHERE id=?", (sale["id"],))
+            amount = sale["total"]
+    c.execute("UPDATE orders SET status='void', void_amount=?, closed=? WHERE id=?", (amount, now(), row["id"]))
+    log(c, u["username"], "order_void", "#%s amount=%s" % (row["no"], amount))
+    o = _order(c, row["id"])
+    o["amount"] = amount
+    return o
+
+def api_payment_undo(c, u, d):
+    """Wrong order tapped: the payment is reversed and the order goes back to waiting."""
+    row = c.execute("SELECT * FROM orders WHERE id=?", (int(d.get("order_id") or 0),)).fetchone()
+    if not row or row["status"] != "paid":
+        raise Err("bad_input")
+    _own(c, u, row)
+    sale = c.execute("SELECT * FROM sales WHERE id=?", (row["sale_id"],)).fetchone()
+    if sale:
+        _reverse_stock(c, sale["id"])
+        c.execute("UPDATE sales SET status='undone' WHERE id=?", (sale["id"],))
+    c.execute("UPDATE orders SET status='open', sale_id=NULL, closed=NULL WHERE id=?", (row["id"],))
+    log(c, u["username"], "payment_undo", "#%s" % (row["no"],))
+    return _order(c, row["id"])
+
+def api_shift_summary(c, u, d):
+    """Drawer maths for the shift in progress: float + paid - voids = what should be in the drawer."""
+    sh = u.get("shift")
+    row = c.execute("SELECT * FROM shifts WHERE id=?", (sh,)).fetchone() if sh else None
+    if not row:
+        raise Err("no_shift")
+    a, b = row["start"], now()
+    dr = {x["kind"]: x["amount"] for x in c.execute("SELECT kind,amount FROM drawer WHERE shift_id=?", (sh,))}
+    win = "shift_id=? OR (shift_id IS NULL AND ts>=? AND ts<=?)"  # own shift, with a time window for rows from before this column
+    args = (u["username"], sh, a, b)
+    paid = c.execute("SELECT COUNT(*) n, COALESCE(SUM(total),0) t FROM sales WHERE user=? AND method='cash' AND status IN ('done','void') AND (" + win + ")", args).fetchone()
+    voids = c.execute("SELECT COUNT(*) n, COALESCE(SUM(total),0) t FROM sales WHERE user=? AND status='void' AND (" + win + ")", args).fetchone()
+    done = c.execute("SELECT COUNT(*) n, COALESCE(SUM(total),0) t FROM sales WHERE user=? AND status='done' AND (" + win + ")", args).fetchone()
+    open_orders = c.execute("SELECT COUNT(*) n FROM orders WHERE status='open' AND shift_id=?", (sh,)).fetchone()["n"]
+    op = dr.get("open")
+    net = round(paid["t"] - voids["t"], 2)
+    expected = None if op is None else round(op + net, 2)
+    counted = dr.get("close")
+    return {"shift": sh, "user": u["username"], "name": row["name"], "start": a, "open": op,
+            "paid": paid["t"], "paid_count": paid["n"], "voids": voids["t"], "void_count": voids["n"],
+            "net": net, "sales_count": done["n"], "expected": expected, "counted": counted,
+            "diff": (round(counted - expected, 2) if (counted is not None and expected is not None) else None),
+            "owner": dr.get("owner"), "open_orders": open_orders, "closed": bool(row["end"])}
+
+def api_shift_close(c, u, d):
+    counted = num(d.get("counted"), -1)
+    if counted < 0:
+        raise Err("bad_input")
+    s = api_shift_summary(c, u, d)
+    c.execute("DELETE FROM drawer WHERE shift_id=? AND kind='close'", (u["shift"],))
+    c.execute("INSERT INTO drawer(shift_id,user,ts,kind,amount) VALUES(?,?,?,?,?)", (u["shift"], u["username"], now(), "close", counted))
+    owner = d.get("owner")
+    if owner not in (None, ""):
+        c.execute("DELETE FROM drawer WHERE shift_id=? AND kind='owner'", (u["shift"],))
+        c.execute("INSERT INTO drawer(shift_id,user,ts,kind,amount) VALUES(?,?,?,?,?)", (u["shift"], u["username"], now(), "owner", num(owner)))
+    log(c, u["username"], "shift_close", "counted=%s expected=%s" % (counted, s["expected"]))
+    cafe_sync.snapshot_now("close")
+    s = api_shift_summary(c, u, d)
+    s["printed"] = True
+    return s
+
+def api_shift_reopen(c, u, d):
+    """A mistaken close can be cleared while the session is still open."""
+    if u["role"] != "admin":
+        raise Err("forbidden")
+    c.execute("DELETE FROM drawer WHERE shift_id=? AND kind IN ('close','owner')", (u.get("shift"),))
+    return api_shift_summary(c, u, d)
+
+
 ROUTES = {n[4:]: f for n, f in list(globals().items()) if n.startswith("api_")}
 PUBLIC = {"settings_public"}
 
 # ---------- HTTP ----------
+def _set_pin(c, uid, pin):
+    """A user with a PIN signs in with the PIN only: the password is replaced by a random secret."""
+    pin = str(pin).strip()
+    if not re.fullmatch(r"\d{4,6}", pin):
+        raise Err("bad_pin")
+    psalt = secrets.token_hex(16)
+    salt = secrets.token_hex(16)
+    c.execute("UPDATE users SET pin_salt=?,pin=?,salt=?,pw=?,pw_default=0 WHERE id=?",
+              (salt, hash_pw(pin, salt), psalt, hash_pw(secrets.token_hex(16), psalt), uid))
+
+
+def login_pin(c, uid, pin):
+    try:
+        r = c.execute("SELECT * FROM users WHERE id=? AND active=1", (int(uid),)).fetchone()
+    except (TypeError, ValueError):
+        return None
+    if not r or not r["pin_salt"]:
+        return None
+    if secrets.compare_digest(hash_pw(str(pin or ""), r["pin_salt"]), r["pin"] or ""):
+        return {"id": r["id"], "username": r["username"], "name": r["name"], "role": r["role"], "pw_default": 0}
+    return None
+
+
 def login(c, username, pw):
     r = c.execute("SELECT * FROM users WHERE username=? AND active=1", ((username or "").strip().lower(),)).fetchone()
     if r and secrets.compare_digest(hash_pw(pw or "", r["salt"]), r["pw"]):
-        return {"id": r["id"], "username": r["username"], "name": r["name"], "role": r["role"]}
+        dflt = 1 if (pw or "") in DEFAULT_PWS else int(r["pw_default"] or 0)
+        if dflt != int(r["pw_default"] or 0):
+            c.execute("UPDATE users SET pw_default=? WHERE id=?", (dflt, r["id"]))
+        return {"id": r["id"], "username": r["username"], "name": r["name"], "role": r["role"], "pw_default": dflt}
     return None
 
 FAILS = {}
 
 class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # keep-alive; every response sets Content-Length
+
     def log_message(self, *a):
         pass
 
@@ -490,18 +1335,30 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         p = urlparse(self.path)
         if p.path in ("/", "/index.html"):
-            with open(os.path.join(resource_dir(), "index.html"), "rb") as f:
+            page = "index.html" if LIC.get("ok") else "activate.html"
+            with open(os.path.join(resource_dir(), page), "rb") as f:
+                return self.send(200, f.read(), "text/html; charset=utf-8")
+        if p.path in ("/favicon.ico", "/icon.ico"):
+            try:
+                with open(os.path.join(resource_dir(), "assets", "cafe.ico"), "rb") as f:
+                    return self.send(200, f.read(), "image/x-icon")
+            except OSError:
+                return self.send(404, {"error": "not_found"})
+        if p.path == "/activate.html":
+            with open(os.path.join(resource_dir(), "activate.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
         u, _ = self.user()
         if p.path == "/api/backup" and u and u["role"] == "admin":
+            bpath = os.path.join(data_dir(), "_backup.tmp")
             with LOCK:
-                buf = io.BytesIO()
-                src = conn(); dst = sqlite3.connect(os.path.join(data_dir(), "_backup.tmp")); src.backup(dst); dst.close(); src.close()
-                data = open(os.path.join(data_dir(), "_backup.tmp"), "rb").read()
+                src = conn(); dst = conn(bpath); src.backup(dst); dst.close(); src.close()
+                with open(bpath, "rb") as f:
+                    data = f.read()
+                _discard(bpath)  # never leave a full copy of the database lying in data/
             return self.send(200, data, "application/octet-stream", {"Content-Disposition": "attachment; filename=cafe-backup-%s.db" % datetime.now().strftime("%Y%m%d-%H%M")})
         if p.path == "/api/export" and u and u["role"] == "admin":
             q = {k: v[0] for k, v in parse_qs(p.query).items()}
-            with LOCK, conn() as c:
+            with LOCK, tx() as c:
                 a, b = rng(q)
                 out = io.StringIO(); w = csv.writer(out)
                 w.writerow(["sale_id", "time", "cashier", "method", "status", "subtotal", "discount", "tax", "total", "cost"])
@@ -510,22 +1367,150 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, "\ufeff" + out.getvalue(), "text/csv; charset=utf-8", {"Content-Disposition": "attachment; filename=sales.csv"})
         self.send(404, {"error": "not_found"})
 
+    def restore(self, raw):
+        """Admin only: replace the local database with an uploaded backup file."""
+        u, _ = self.user()
+        if not u or u["role"] != "admin":
+            return self.send(401, {"error": "auth"})
+        if len(raw) < 4096 or len(raw) > 300 * 1024 * 1024:
+            return self.send(400, {"error": "bad_file"})
+        tmp = DB_PATH + ".restore"
+        try:
+            with open(tmp, "wb") as f:
+                f.write(raw)
+        except OSError:
+            _discard(tmp)
+            return self.send(500, {"error": "cannot_write", "message": "مش قادر أكتب الملف على الجهاز."})
+        if raw.startswith(b"SQLite format 3\x00") and HAVE_CIPHER and DB_KEY:
+            enc = tmp + ".enc"  # an old plaintext backup: re-encrypt it before it goes back in place
+            _discard(enc)
+            pc = None
+            try:
+                pc = SQL.connect(tmp)
+                pc.execute("ATTACH DATABASE ? AS enc KEY \"x'%s'\"" % DB_KEY.hex(), (enc,))
+                pc.execute("SELECT sqlcipher_export('enc')")
+                pc.execute("DETACH DATABASE enc")
+                pc.close()
+                pc = None
+                os.replace(enc, tmp)
+            except Exception:
+                if pc is not None:
+                    try:
+                        pc.close()
+                    except Exception:
+                        pass
+                _discard(enc)
+                _discard(tmp)
+                return self.send(400, {"error": "bad_file", "message": NOT_A_BACKUP,
+                                       "message_en": "That file is not a valid Cafe Manager backup."})
+        good = False
+        try:  # the connection is always closed before the file is touched again (Windows locks it)
+            cc = _db_connect(tmp)
+            try:
+                good = _looks_like_backup(cc)
+            finally:
+                try:
+                    cc.close()
+                except Exception:
+                    pass
+        except Exception:
+            good = False
+        if not good:
+            _discard(tmp)
+            return self.send(400, {"error": "bad_file", "message": NOT_A_BACKUP,
+                                   "message_en": "That file is not a valid Cafe Manager backup."})
+        with LOCK:
+            kept = None
+            try:
+                kept = os.path.join(backup_dir(), "cafe-before-restore-%s.db" % datetime.now().strftime("%Y%m%d-%H%M%S"))
+                shutil.copyfile(DB_PATH, kept)
+            except OSError:
+                kept = None
+            try:
+                os.replace(tmp, DB_PATH)
+                init_db()
+            except Exception:  # the file passed the checks but the program could not use it
+                if kept:
+                    try:
+                        shutil.copyfile(kept, DB_PATH)
+                        init_db()
+                    except Exception:
+                        pass
+                _discard(tmp)
+                return self.send(500, {"error": "restore_failed",
+                                       "message": "النسخة دي مش قادرة تشتغل على الجهاز. البيانات القديمة زي ما هي.",
+                                       "message_en": "That backup could not be used. The existing data was left as it was."})
+        with LOCK, tx() as c:
+            log(c, u["username"], "restore", "database replaced from an uploaded backup")
+        return self.send(200, {"ok": True})
+
     def do_POST(self):
         name = urlparse(self.path).path.replace("/api/", "", 1)
+        n = int(self.headers.get("Content-Length", 0) or 0)
+        raw = self.rfile.read(n) if n > 0 else b""  # always drain the body, even when refusing the call
+        if name == "license_info":
+            return self.send(200, license_state())
+        if name == "license_install":
+            try:
+                d = json.loads(raw or b"{}")
+            except ValueError:
+                return self.send(400, {"error": "bad_json"})
+            ok, why = license_install(str(d.get("license") or ""), (str(d.get("recovery") or "").strip() or None))
+            if not ok:
+                return self.send(400, {"error": why, "machine": MACHINE})
+            with LOCK, tx() as c:
+                log(c, "system", "license_install", "license activated for " + LIC.get("cafe", ""))
+            _start_sync()
+            return self.send(200, {"ok": True, "cafe": LIC.get("cafe"), "machine": MACHINE})
+        if not LIC.get("ok"):
+            return self.send(403, {"error": "license", "reason": LIC.get("reason")})
+        if name == "restore":
+            return self.restore(raw)
+        if name == "restore_snapshot":
+            try:
+                want = json.loads(raw or b"{}")
+            except ValueError:
+                return self.send(400, {"error": "bad_json"})
+            nm = str(want.get("name") or "")
+            path = os.path.join(backup_dir(), os.path.basename(nm))
+            if not (nm.startswith("cafe-") and nm.endswith(".db")) or not os.path.isfile(path):
+                return self.send(400, {"error": "bad_file", "message": NOT_A_BACKUP})
+            with open(path, "rb") as f:
+                return self.restore(f.read())
         try:
-            d = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)) or 0) or b"{}")
+            d = json.loads(raw or b"{}")
         except ValueError:
             return self.send(400, {"error": "bad_json"})
         if name == "settings_public":
-            with LOCK, conn() as c:
+            with LOCK, tx() as c:
                 st = settings(c)
-            return self.send(200, {k: st.get(k) for k in ("cafe_name", "currency", "lang")})
+                pins = [{"id": r["id"], "name": r["name"]} for r in
+                        c.execute("SELECT id,name FROM users WHERE active=1 AND pin_salt IS NOT NULL ORDER BY name")]
+            return self.send(200, dict({k: st.get(k) for k in ("cafe_name", "currency", "lang")}, pin_users=pins))
+        if name == "login_pin":
+            ip = self.client_address[0]
+            f = FAILS.get(ip, (0, 0))
+            if f[0] >= 5 and time.time() - f[1] < 60:
+                return self.send(429, {"error": "too_many"})
+            with LOCK, tx() as c:
+                u = login_pin(c, d.get("user_id"), d.get("pin"))
+                if not u:
+                    FAILS[ip] = (f[0] + 1, time.time())
+                    log(c, "pin", "login_failed", "user id %s" % (d.get("user_id"),))
+                    return self.send(401, {"error": "bad_login"})
+                log(c, u["username"], "login", "pin")
+                u["shift"] = c.execute("INSERT INTO shifts(user,name,role,start,last) VALUES(?,?,?,?,?)",
+                                       (u["username"], u["name"], u["role"], now(), now())).lastrowid
+            FAILS.pop(ip, None)
+            tok = secrets.token_hex(24)
+            SESSIONS[tok] = (u, time.time())
+            return self.send(200, u, extra={"Set-Cookie": "sid=%s; HttpOnly; SameSite=Strict; Path=/" % tok})
         if name == "login":
             ip = self.client_address[0]
             f = FAILS.get(ip, (0, 0))
             if f[0] >= 5 and time.time() - f[1] < 60:
                 return self.send(429, {"error": "too_many"})
-            with LOCK, conn() as c:
+            with LOCK, tx() as c:
                 u = login(c, d.get("username"), d.get("password"))
                 if not u:
                     FAILS[ip] = (f[0] + 1, time.time())
@@ -543,19 +1528,19 @@ class H(BaseHTTPRequestHandler):
         if name == "me":
             return self.send(200, u)
         if name == "logout":
-            with LOCK, conn() as c:
+            with LOCK, tx() as c:
                 log(c, u["username"], "logout")
                 c.execute("UPDATE shifts SET end=?, last=? WHERE id=?", (now(), now(), u.get("shift")))
             SESSIONS.pop(tok, None)
             return self.send(200, {})
         fn = ROUTES.get(name)
         if u.get("shift") and fn:
-            with LOCK, conn() as c:
+            with LOCK, tx() as c:
                 c.execute("UPDATE shifts SET last=? WHERE id=?", (now(), u["shift"]))
         if not fn:
             return self.send(404, {"error": "not_found"})
         try:
-            with LOCK, conn() as c:
+            with LOCK, tx() as c:
                 res = fn(c, u, d)
             self.send(200, res)
         except Err as e:
@@ -563,8 +1548,29 @@ class H(BaseHTTPRequestHandler):
         except Exception as e:  # keep the server alive
             self.send(500, {"error": "server", "detail": str(e)})
 
+def fatal(msg, code=2):
+    """Stop with a visible message. The built program has no console window, so it shows a dialog."""
+    print(msg, file=sys.stderr)
+    if FROZEN:
+        try:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(None, msg, "Cafe Manager", 0x10)
+        except Exception:
+            pass
+    sys.exit(code)
+
+
 def main():
-    init_db()
+    if "--selftest" in sys.argv:
+        # used by the build: proves the public key is inside the exe and says whether the encryption
+        # library came along. Without it the program still runs, on a plain SQLite database.
+        pub = bool(lic.PUBLIC_KEY)
+        print("sqlcipher=%s frozen=%s public_key=%s" % (HAVE_CIPHER, FROZEN, "yes" if pub else "no"))
+        print("database=%s" % ("SQLCipher (encrypted)" if HAVE_CIPHER else "plain SQLite (NOT encrypted)"))
+        sys.exit(0 if pub else 3)
+    if not HAVE_CIPHER:
+        print("NOTE: this build has no SQLCipher, so the database is stored unencrypted (plain SQLite).")
+    activate()
     port = int(os.environ.get("CAFE_PORT", "8080"))
     host = "0.0.0.0" if "--lan" in sys.argv else "127.0.0.1"
     srv = None
@@ -575,11 +1581,14 @@ def main():
         except OSError:
             continue
     if not srv:
-        print("No free port"); return
-    if "--no-sync" not in sys.argv:
-        cafe_sync.start(conn, LOCK)
+        fatal("Cafe Manager could not open a port to run on (tried %d to %d).\n"
+              "Close the other copy of the program and start it again." % (port, port + 19))
+    if "--no-sync" not in sys.argv and LIC.get("ok"):
+        _start_sync()
     url = "http://127.0.0.1:%d" % srv.server_address[1]
-    print("Cafe Manager running at", url, "(close this window to stop)")
+    print("Cafe Manager running at", url)
+    if not LIC.get("ok"):
+        print("Activation needed:", LIC.get("reason"), "machine code", MACHINE)
     if "--no-browser" not in sys.argv:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
@@ -588,4 +1597,9 @@ def main():
         pass
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:  # a startup problem must be visible, not a window that closes silently
+        fatal("Cafe Manager could not start.\n\n%s: %s" % (type(e).__name__, e))

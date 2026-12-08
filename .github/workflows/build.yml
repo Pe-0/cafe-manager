@@ -12,15 +12,30 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-      - run: pip install pyinstaller
-      - run: python test_api.py
-      - run: python test_sync.py
-      - run: pyinstaller --onefile --name CafeManager --add-data "index.html;." cafe_server.py
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller sqlcipher3-wheels
+      - name: Tests
+        run: |
+          python test_license.py
+          python test_license_db.py
+          python test_voucher.py
+          python test_api.py
+          python test_sync.py
+          python test_ui.py
+      - name: Build
+        run: python -m PyInstaller cafe.spec --noconfirm
+      - name: Check the exe carries SQLCipher
+        shell: cmd
+        run: |
+          dist\CafeManager.exe --selftest
+          if errorlevel 1 exit /b 1
       - name: Publish release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest dist/CafeManager.exe --title "Cafe Manager (latest)" --notes "Windows exe. Download CafeManager.exe and double click. Default logins are in the README."
+          gh release create latest dist/CafeManager.exe --title "Cafe Manager (latest)" --notes "Windows program, one file. Download CafeManager.exe, put it in its own folder and double click it. On the first run it shows a machine code: send that code to the owner and paste the license.json you get back. The database is encrypted on the machine, and the recovery code is written to RECOVERY-CODE-cafe.txt next to the program - move that file off the computer."
