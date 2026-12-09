@@ -75,44 +75,45 @@ login()
 st, cats = post("categories")
 names = {c["name"]: c["products"] for c in cats}
 check("categories: seeded categories are listed with their product counts",
-      names.get("Hot drinks") == 4 and names.get("Takeaway") == 1, names)
+      names.get("قهوة") == 11 and names.get("تيك أواي") == 1, names)
 check("categories: an empty category can be added", post("category_save", {"name": "Desserts"})[0] == 200)
 names = {c["name"]: c["products"] for c in post("categories")[1]}
 check("categories: the new empty category is listed", names.get("Desserts") == 0, names)
 check("categories: the same name is refused", post("category_save", {"name": "Desserts"})[1].get("error") == "exists")
 check("categories: an empty category can be deleted", post("category_delete", {"name": "Desserts"})[0] == 200)
 check("categories: it is gone", "Desserts" not in {c["name"] for c in post("categories")[1]})
-st, j = post("category_save", {"old": "Hot drinks", "name": "Drinks"})
+st, j = post("category_save", {"old": "قهوة", "name": "مشروبات ساخنة"})
 check("categories: rename works", st == 200, j)
 names = {c["name"]: c["products"] for c in post("categories")[1]}
-check("categories: the products moved with the rename", names.get("Drinks") == 4 and "Hot drinks" not in names, names)
+check("categories: the products moved with the rename", names.get("مشروبات ساخنة") == 11 and "قهوة" not in names, names)
 check("categories: every renamed product carries the new category",
-      all(p["category"] == "Drinks" for p in products().values() if p["name"] in ("Tea", "Coffee")))
+      all(p["category"] == "مشروبات ساخنة" for p in products().values() if p["name"] in ("قهوة تركي (بلدي) سادة", "كابتشينو")))
 check("categories: a category that has products cannot be deleted",
-      post("category_delete", {"name": "Drinks"})[1].get("error") == "category_in_use")
-post("category_save", {"old": "Drinks", "name": "Hot drinks"})
+      post("category_delete", {"name": "مشروبات ساخنة"})[1].get("error") == "category_in_use")
+post("category_save", {"old": "مشروبات ساخنة", "name": "قهوة"})
 
 # ---------------- bulk price ----------------
-post("price_bulk", {"category": "Hot drinks", "mode": "pct", "value": 10})
+post("price_bulk", {"category": "قهوة", "mode": "pct", "value": 10})
 P = products()
-check("bulk: +10% on a category raises its prices", abs(P["Tea"]["price"] - 16.5) < 0.01, P["Tea"]["price"])
-check("bulk: products outside the category are untouched", abs(P["Takeaway tea"]["price"] - 18) < 0.01, P["Takeaway tea"]["price"])
-post("price_bulk", {"category": "Takeaway", "mode": "amt", "value": -5})
+check("bulk: +10% on a category raises its prices", abs(P["قهوة تركي (بلدي) سادة"]["price"] - 16.5) < 0.01, P["قهوة تركي (بلدي) سادة"]["price"])
+check("bulk: products outside the category are untouched", abs(P["شاي تيك أواي"]["price"] - 18) < 0.01, P["شاي تيك أواي"]["price"])
+post("price_bulk", {"category": "تيك أواي", "mode": "amt", "value": -5})
 P = products()
-check("bulk: a fixed amount applies to the chosen category", abs(P["Takeaway tea"]["price"] - 13) < 0.01, P["Takeaway tea"]["price"])
-post("price_bulk", {"category": "Hot drinks", "mode": "pct", "value": -100 / 1.1})
+check("bulk: a fixed amount applies to the chosen category", abs(P["شاي تيك أواي"]["price"] - 13) < 0.01, P["شاي تيك أواي"]["price"])
+post("price_bulk", {"category": "قهوة", "mode": "pct", "value": -100 / 1.1})
 P = products()
 check("bulk: prices never go below zero", min(p["price"] for p in P.values()) >= 0, min(p["price"] for p in P.values()))
-check("bulk: a zero value is refused", post("price_bulk", {"category": "Hot drinks", "mode": "pct", "value": 0})[1].get("error") == "bad_input")
+check("bulk: a zero value is refused", post("price_bulk", {"category": "قهوة", "mode": "pct", "value": 0})[1].get("error") == "bad_input")
 # put prices back for the rest of the run
-for name, price in (("Tea", 15), ("Tea with mint", 20), ("Tea with milk", 22), ("Coffee", 25), ("Takeaway tea", 18)):
+for name, price in (("قهوة تركي (بلدي) سادة", 15), ("قهوة تركي (بلدي) مضبوط", 17),
+                    ("قهوة تركي (بلدي) زيادة", 20), ("شاي تيك أواي", 18)):
     post("product_save", {"id": P[name]["id"], "name": name, "category": P[name]["category"], "price": price})
 
 # ---------------- products CSV ----------------
 st, hdr, body = get("/api/products.csv")
 txt = body.decode("utf-8-sig")
 check("products csv: downloads with a header and the live products", st == 200 and txt.splitlines()[0] == "name,category,price,active"
-      and len(txt.strip().splitlines()) == 6, txt.splitlines()[:2])
+      and len(txt.strip().splitlines()) == 40, txt.splitlines()[:2])
 check("products csv: the file starts with a BOM so Excel reads Arabic",
       body.startswith(b"\xef\xbb\xbf"))
 st, hdr, body = get("/api/products.csv?template=1")
@@ -120,12 +121,12 @@ check("products csv: the template is the header only", body.decode("utf-8-sig").
       body.decode("utf-8-sig"))
 
 good = """name,category,price,active
-Flat white,Hot drinks,30,1
-Tea,Hot drinks,17,1
-Croissant,Bakery,12,1
-Croissant,Bakery,13,1
-,Hot drinks,10,1
-Bad price,Hot drinks,abc,1
+Flat white,قهوة,30,1
+شاي,قهوة,17,1
+Croissant,مخبوزات,12,1
+Croissant,مخبوزات,13,1
+,قهوة,10,1
+Bad price,قهوة,abc,1
 """
 before = products()
 st, r = post("products_import", {"csv": good, "apply": False})
@@ -133,20 +134,20 @@ adds = [x["name"] for x in r["ok"] if x["action"] == "add"]
 ups = [x["name"] for x in r["ok"] if x["action"] == "update"]
 whys = sorted(x["why"] for x in r["bad"])
 check("products import: the preview names the rows it would add", adds == ["Flat white", "Croissant"], adds)
-check("products import: and the rows it would update", ups == ["Tea"], ups)
+check("products import: and the rows it would update", ups == ["شاي"], ups)
 check("products import: a duplicate name in the file is rejected",
       whys.count("dup_in_file") == 1, whys)
 check("products import: an empty name and a bad price are rejected with reasons",
       "no_name" in whys and "bad_price" in whys, whys)
-check("products import: the preview changes nothing", products()["Tea"]["price"] == before["Tea"]["price"]
+check("products import: the preview changes nothing", products()["شاي"]["price"] == before["شاي"]["price"]
       and "Flat white" not in products())
 st, r = post("products_import", {"csv": good, "apply": True})
 check("products import: applying reports how many rows landed", r["applied"] == 3, r)
 P = products()
 check("products import: the new product exists with its category and price",
-      abs(P["Flat white"]["price"] - 30) < 0.01 and P["Flat white"]["category"] == "Hot drinks")
+      abs(P["Flat white"]["price"] - 30) < 0.01 and P["Flat white"]["category"] == "قهوة")
 check("products import: the existing product was updated, not duplicated",
-      abs(P["Tea"]["price"] - 17) < 0.01 and sum(1 for n in P if n == "Tea") == 1, P["Tea"]["price"])
+      abs(P["شاي"]["price"] - 17) < 0.01 and sum(1 for n in P if n == "شاي") == 1, P["شاي"]["price"])
 check("products import: the rejected duplicate did not land twice", abs(P["Croissant"]["price"] - 12) < 0.01, P["Croissant"]["price"])
 check("products import: a file without a header is refused",
       post("products_import", {"csv": "Flat white;30\n", "apply": False})[1].get("error") == "csv_header")
@@ -163,18 +164,18 @@ check("ingredients csv: template is the header only",
 
 before = ings()
 ing_csv = """name,unit,stock,min_stock,cost,active
-Sugar,g,99999,4000,0.05,1
+سكر,g,99999,4000,0.05,1
 Oat milk,ml,5000,1000,0.07,1
 Oat milk,ml,1,1,1,1
 Salt,kg,100,10,2,1
-Milk,g,1,1,1,1
+لبن,g,1,1,1,1
 Pepper,g,abc,1,1,1
 """
 st, r = post("ingredients_import", {"csv": ing_csv, "apply": False})
 adds = [x["name"] for x in r["ok"] if x["action"] == "add"]
 ups = [x["name"] for x in r["ok"] if x["action"] == "update"]
 whys = sorted(x["why"] for x in r["bad"])
-check("ingredients import: preview splits add and update", adds == ["Oat milk"] and ups == ["Sugar"], (adds, ups))
+check("ingredients import: preview splits add and update", adds == ["Oat milk"] and ups == ["سكر"], (adds, ups))
 check("ingredients import: a wrong unit, a duplicate and a bad number are each rejected",
       "bad_unit" in whys and "dup_in_file" in whys and "bad_number" in whys, whys)
 check("ingredients import: a unit that differs from the existing item is rejected",
@@ -183,15 +184,15 @@ st, r = post("ingredients_import", {"csv": ing_csv, "apply": True})
 check("ingredients import: applying lands the good rows", r["applied"] == 2, r)
 I = ings()
 check("ingredients import: an existing item keeps its stock, the file only updates cost and minimum",
-      abs(I["Sugar"]["stock"] - before["Sugar"]["stock"]) < 0.01 and abs(I["Sugar"]["cost"] - 0.05) < 0.0001
-      and abs(I["Sugar"]["min_stock"] - 4000) < 0.01, (I["Sugar"]["stock"], I["Sugar"]["cost"], I["Sugar"]["min_stock"]))
+      abs(I["سكر"]["stock"] - before["سكر"]["stock"]) < 0.01 and abs(I["سكر"]["cost"] - 0.05) < 0.0001
+      and abs(I["سكر"]["min_stock"] - 4000) < 0.01, (I["سكر"]["stock"], I["سكر"]["cost"], I["سكر"]["min_stock"]))
 check("ingredients import: a new item starts with the stock from the file",
       abs(I["Oat milk"]["stock"] - 5000) < 0.01 and I["Oat milk"]["unit"] == "ml", I["Oat milk"]["stock"])
-check("ingredients import: the rejected rows did not land", "Salt" not in I and abs(I["Milk"]["stock"] - before["Milk"]["stock"]) < 0.01)
+check("ingredients import: the rejected rows did not land", "Salt" not in I and abs(I["لبن"]["stock"] - before["لبن"]["stock"]) < 0.01)
 
 # ---------------- report exports ----------------
 post("expense_add", {"category": "Rent", "amount": 500, "note": "export test"})
-post("stock_in", {"ingredient_id": I["Sugar"]["id"], "qty": 1000, "cost_total": 50, "note": "export test"})
+post("stock_in", {"ingredient_id": I["سكر"]["id"], "qty": 1000, "cost_total": 50, "note": "export test"})
 today = __import__("datetime").date.today().isoformat()
 st, hdr_exp, body = get("/api/export?what=expenses&from=%s&to=%s" % (today, today))
 e = body.decode("utf-8-sig")
@@ -200,7 +201,7 @@ check("export: expenses csv has its header and the row just added", e.splitlines
 st, hdr, body = get("/api/export?what=stock&from=%s&to=%s" % (today, today))
 s2 = body.decode("utf-8-sig")
 check("export: stock csv lists the movement with its item and unit",
-      s2.splitlines()[0] == "id,time,item,unit,qty,kind,cost,user,note" and "Sugar" in s2, s2.splitlines()[:2])
+      s2.splitlines()[0] == "id,time,item,unit,qty,kind,cost,user,note" and "سكر" in s2, s2.splitlines()[:2])
 st, hdr, body = get("/api/export?what=sales&from=%s&to=%s" % (today, today))
 check("export: the original sales export still answers with its own header",
       body.decode("utf-8-sig").splitlines()[0] == "sale_id,time,cashier,method,status,subtotal,discount,tax,total,cost")
@@ -240,6 +241,154 @@ except urllib.error.HTTPError as e:
 check("guard: a cashier cannot download the CSV exports", st_csv in (401, 404), st_csv)
 st, j = post("categories")
 check("guard: a cashier can still read categories (the screen needs them)", st == 200 and isinstance(j, list))
+
+# ---------------- the Arabic menu, on a shop that already has the old English demo drinks ----------------
+# Peter's shop was created before the menu was Arabic: the five English demo drinks are on it and the
+# one-time flag is not set. Rewind the database to exactly that state and check the migration.
+login()
+with CS.LOCK, CS.tx() as c:
+    c.execute("DELETE FROM settings WHERE k=?", (CS.MENU_FLAG,))
+    c.execute("DELETE FROM products")
+    c.execute("DELETE FROM recipe")
+    ing_ids = {r["name"]: r["id"] for r in c.execute("SELECT id,name FROM ingredients")}
+    legacy = [("Tea", "Hot drinks", 15, {"شاي ناشف": 3, "سكر": 12}),
+              ("Tea with mint", "Hot drinks", 20, {"شاي ناشف": 3, "سكر": 12, "نعناع": 2}),
+              ("Tea with milk", "Hot drinks", 22, {"شاي ناشف": 3, "سكر": 12, "لبن": 80}),
+              ("Coffee", "Hot drinks", 25, {"بن": 8, "سكر": 6}),
+              ("Takeaway tea", "Takeaway", 18, {"شاي ناشف": 3, "سكر": 12, "كوب ورقي": 1})]
+    for n, cat, price, rec in legacy:
+        pid = c.execute("INSERT INTO products(name,category,price) VALUES(?,?,?)", (n, cat, price)).lastrowid
+        for i, q in rec.items():
+            c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, ing_ids[i], q))
+    old = {r["name"]: r["id"] for r in c.execute("SELECT id,name FROM products")}
+with CS.LOCK, CS.tx() as c:
+    CS.menu_in_arabic(c)
+P = products()
+english = [n for n in P if all(ord(ch) < 128 for ch in n if ch.isalpha())]
+tr = [n for n in P if n.startswith("قهوة تركي")]
+with CS.LOCK, CS.tx() as c:
+    rec = c.execute("SELECT COUNT(*) n FROM recipe WHERE product_id=?", (P["قهوة تركي (بلدي) سادة"]["id"],)).fetchone()["n"]
+check("menu: the whole Arabic menu is on the shop", len(P) == len(CS.MENU), len(P))
+check("menu: not one product name is left in English", english == [], english)
+check("menu: every category is Arabic", sorted({p["category"] for p in P.values()}) == sorted({m[1] for m in CS.MENU}))
+check("menu: the old drink kept its own row and recipe, and took the menu price",
+      P["قهوة تركي (بلدي) سادة"]["id"] == old["Coffee"] and rec == 2
+      and abs(P["قهوة تركي (بلدي) سادة"]["price"] - 15) < 0.01,
+      (P["قهوة تركي (بلدي) سادة"]["id"], old["Coffee"], rec, P["قهوة تركي (بلدي) سادة"]["price"]))
+check("menu: Turkish coffee is one drink with its three variations, and French coffee is its own line",
+      sorted(tr) == sorted(["قهوة تركي (بلدي) سادة", "قهوة تركي (بلدي) مضبوط", "قهوة تركي (بلدي) زيادة"])
+      and "قهوة فرنساوي" in P and "قهوة بلدي" not in P, tr)
+# a sealed drink is its own stock item, one unit each; a squeezed juice is made of fruit
+prods = {p["name"]: p for p in post("products")[1]}
+rec = [(r["name"], r["qty"]) for r in prods["كوكاكولا"]["recipe"]]
+check("menu: a can is one unit of its own stock item, not a mix", rec == [("كانز كوكاكولا", 1)], rec)
+rec = [(r["name"], r["qty"]) for r in prods["عصير برتقال"]["recipe"]]
+check("menu: a squeezed juice is made of fruit", rec == [("برتقال", 250)], rec)
+rec = sorted(r["name"] for r in prods["قهوة تركي (بلدي) سادة"]["recipe"])
+check("menu: the migrated coffee kept the recipe the shop already had", rec == sorted(["بن", "سكر"]), rec)
+rec = sorted((r["name"], r["qty"]) for r in prods["كابتشينو"]["recipe"])
+check("menu: a new milk drink got the recipe the menu lists",
+      rec == sorted([("بن", 9.0), ("لبن", 120.0), ("كوب ورقي", 1.0)]), rec)
+check("menu: every sealed drink points at one unit of its own item",
+      all([(r["name"], r["qty"]) for r in prods[n]["recipe"]] == [(stock, 1)] for n, stock in
+          (("كوكاكولا", "كانز كوكاكولا"), ("سبرايت", "كانز سبرايت"), ("فانتا", "كانز فانتا"),
+           ("فيروز", "قزازة فيروز"), ("مياه معدنية", "قزازة مياه"), ("مياه غازية", "قزازة مياه غازية"))),
+      {n: prods[n]["recipe"] for n in ("كوكاكولا", "فيروز")})
+post("change_password", {"old": "admin123", "new": "feat2026"})
+post("drawer_set", {"kind": "open", "amount": 200})
+was = {i["name"]: i["stock"] for i in post("ingredients")[1]}
+post("sale", {"items": [{"id": prods["كوكاكولا"]["id"], "qty": 1},
+                        {"id": prods["عصير برتقال"]["id"], "qty": 2}], "method": "cash"})
+now = {i["name"]: i["stock"] for i in post("ingredients")[1]}
+check("stock: selling one can takes exactly one can off the shelf",
+      abs(now["كانز كوكاكولا"] - (was["كانز كوكاكولا"] - 1)) < 0.001, (was["كانز كوكاكولا"], now["كانز كوكاكولا"]))
+check("stock: two orange juices take 500 g of oranges",
+      abs(now["برتقال"] - (was["برتقال"] - 500)) < 0.001, (was["برتقال"], now["برتقال"]))
+check("stock: the other cans were not touched",
+      abs(now["كانز سبرايت"] - was["كانز سبرايت"]) < 0.001, (was["كانز سبرايت"], now["كانز سبرايت"]))
+
+# a second run must never undo what the owner changed
+post("product_save", {"id": P["قهوة تركي (بلدي) سادة"]["id"], "name": "قهوة تركي (بلدي) سادة",
+                      "category": "قهوة", "price": 22})
+with CS.LOCK, CS.tx() as c:
+    CS.menu_in_arabic(c)
+P2 = products()
+check("menu: running it a second time changes nothing the owner edited",
+      abs(P2["قهوة تركي (بلدي) سادة"]["price"] - 22) < 0.01 and len(P2) == len(CS.MENU),
+      (P2["قهوة تركي (بلدي) سادة"]["price"], len(P2)))
+
+# ---- what the owner adds himself: he picks a stock item, nothing else to understand ----
+cats = [c["name"] for c in post("categories")[1]]
+check("add products: the shop has its own section to add products into", "إضافة منتجات" in cats, cats)
+st, j = post("product_save", {"name": "شيبسي", "category": "إضافة منتجات", "price": 10, "mode": "unit"})
+P3 = products()
+chip = P3.get("شيبسي", {})
+check("add products: a product saved with no recipe at all lands in that section",
+      st == 200 and chip.get("category") == "إضافة منتجات", (st, j))
+check("add products: it is marked as sold as it is", chip.get("mode") == "unit", chip.get("mode"))
+check("add products: its own stock item was made under its own name, one piece per sale",
+      [(r["name"], r["qty"]) for r in chip.get("recipe", [])] == [("شيبسي", 1)], chip.get("recipe"))
+check("add products: that stock item counts in pieces, not grams",
+      ings().get("شيبسي", {}).get("unit") == "pcs", ings().get("شيبسي"))
+post("stock_in", {"ingredient_id": ings()["شيبسي"]["id"], "qty": 12, "cost_total": 60, "note": "opening"})
+was3 = {i["name"]: i["stock"] for i in post("ingredients")[1]}
+post("sale", {"items": [{"id": chip["id"], "qty": 3}], "method": "cash"})
+now3 = {i["name"]: i["stock"] for i in post("ingredients")[1]}
+check("add products: selling three takes exactly three off the shelf",
+      abs(now3["شيبسي"] - (was3["شيبسي"] - 3)) < 0.001, (was3["شيبسي"], now3["شيبسي"]))
+# the same answer, but counted off a stock item the shop already keeps
+post("product_save", {"name": "ساندوتش جبنة", "category": "إضافة منتجات", "price": 15, "mode": "unit",
+                      "unit_ingredient_id": ings()["كانز سبرايت"]["id"]})
+P4 = products()
+check("add products: it can point at a stock item the shop already has",
+      [(r["name"], r["qty"]) for r in P4["ساندوتش جبنة"]["recipe"]] == [("كانز سبرايت", 1)],
+      P4["ساندوتش جبنة"]["recipe"])
+check("add products: pointing at an existing item does not create a second one",
+      "ساندوتش جبنة" not in ings(), sorted(ings()))
+with CS.LOCK, CS.tx() as c:
+    CS.install_menu(c)
+    CS.ensure_add_section(c)
+P5 = products()
+check("add products: what he added survives the menu being installed again",
+      sorted(n for n in P5 if P5[n]["category"] == "إضافة منتجات") == sorted(["شيبسي", "ساندوتش جبنة"]),
+      [n for n in P5 if P5[n]["category"] == "إضافة منتجات"])
+check("add products: and it is still sold as it is",
+      P5["شيبسي"].get("mode") == "unit" and [(r["name"], r["qty"]) for r in P5["شيبسي"]["recipe"]] == [("شيبسي", 1)],
+      (P5["شيبسي"].get("mode"), P5["شيبسي"]["recipe"]))
+
+# ---- the moderator: his own account, every manager power, and never on the menu ----
+users = {u["username"]: u for u in post("users")[1]}
+check("moderator: the owner's account carries the role", users["admin"]["role"] == "moderator", users["admin"]["role"])
+check("moderator: the same row, still active, password untouched", users["admin"]["id"] == 1 and users["admin"]["active"] == 1, users["admin"])
+post("product_save", {"name": "منتج الموديريتور", "category": "إضافة منتجات", "price": 5, "mode": "unit"})
+check("moderator: it creates products like the manager", "منتج الموديريتور" in products())
+check("moderator: it sees the recipes and the costs the manager sees",
+      any(p.get("recipe") for p in post("products")[1]))
+check("moderator: it reads the staff list, the log and the exports",
+      isinstance(post("users")[1], list) and isinstance(post("logs")[1], list) and get("/api/products.csv")[0] == 200)
+st, j = post("user_save", {"username": "second", "name": "Second", "role": "moderator", "password": "second123"})
+u2 = {u["username"]: u for u in post("users")[1]}
+check("moderator: it cannot be handed out from the staff screen", u2["second"]["role"] == "cashier", (st, j, u2["second"]["role"]))
+post("user_save", {"id": u2["second"]["id"], "name": "Second", "role": "admin"})
+check("moderator: it can change anyone else's role", {u["username"]: u for u in post("users")[1]}["second"]["role"] == "admin")
+post("user_save", {"id": users["admin"]["id"], "name": users["admin"]["name"], "role": "cashier", "active": 0})
+u3 = {u["username"]: u for u in post("users")[1]}["admin"]
+check("moderator: it cannot be taken off his account, and the account cannot be switched off",
+      u3["role"] == "moderator" and u3["active"] == 1, u3)
+sale = [x for x in post("sales")[1] if x["status"] == "done"][0]
+post("sale_void", {"id": sale["id"], "reason": "طلب العميل الغلط"})
+lg = [x for x in post("logs")[1] if x["action"] == "sale_void"][0]
+check("moderator: a voided past sale keeps its reason in the log", "طلب العميل الغلط" in lg["detail"], lg)
+check("moderator: voiding works without a reason too", post("sale_void", {"id": [x for x in post("sales")[1] if x["status"] == "done"][0]["id"]})[0] == 200)
+
+# ---- the release number: 3.0, in the app and in the exe metadata ----
+check("version: the app calls itself 3.0", CS.APP_VERSION == "3.0", CS.APP_VERSION)
+check("version: the shop and the phone see the same number", post("settings_public")[1].get("version") == "3.0",
+      post("settings_public")[1].get("version"))
+vi = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "version_info.txt"), encoding="utf-8").read()
+check("version: the exe metadata says 3.0.0.0",
+      "filevers=(3, 0, 0, 0)" in vi and "prodvers=(3, 0, 0, 0)" in vi
+      and "u'3.0.0.0'" in vi and "1.0.0.0" not in vi, [x for x in vi.splitlines() if "0.0" in x][:4])
 
 print()
 print("SUMMARY: %d failed" % len(FAILS))

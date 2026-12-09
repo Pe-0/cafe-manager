@@ -35,10 +35,12 @@ async function load(){try{const tk=await token();let all=[],from=0;
  const D={};for(const r of all)(D[r.tbl]=D[r.tbl]||[]).push(r.data);S.data=D;S.status=st[0];S.offline=false;localStorage.cache=JSON.stringify({D,st:st[0]})}
  catch(e){if(e===401||e===0||(e&&e.message==="400")){S.sess=null;localStorage.removeItem("sess")}else{const c=JSON.parse(localStorage.cache||"null");if(c){S.data=c.D;S.status=c.st;S.offline=true}else{S.sess=null;localStorage.removeItem("sess");S.err=t("neterr")}}}
  render()}
-const money=v=>(Math.round((+v||0)*100)/100).toLocaleString(lang==="ar"?"ar-EG":"en-US");
+/* Latin digits on the phone too: 0-9, never Arabic-Indic digits, whatever the browser locale is. */
+const NUMLAT=v=>String(v==null?"":v).replace(/[\u0660-\u0669\u06F0-\u06F9]/g,c=>{const n=c.charCodeAt(0);return String(n-(n>=0x06F0?0x06F0:0x0660))});
+const money=v=>NUMLAT((Math.round((+v||0)*100)/100).toLocaleString("en-US"));
 const pad=n=>String(n).padStart(2,"0"),ymd=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
 function fromDate(){const d=new Date();if(S.range==="d7")d.setDate(d.getDate()-6);if(S.range==="d30")d.setDate(d.getDate()-29);return ymd(d)}
-function ago(ts){if(!ts)return t("none");const m=Math.round((Date.now()-new Date(ts))/60000);const x=m<60?m+" "+(lang==="ar"?"د":"min"):m<1440?Math.round(m/60)+" "+(lang==="ar"?"س":"h"):Math.round(m/1440)+" "+(lang==="ar"?"يوم":"d");return new Date(ts).toLocaleString(lang==="ar"?"ar-EG":"en-GB")+" ("+t("ago")+" "+x+")"}
+function ago(ts){if(!ts)return t("none");const m=Math.round((Date.now()-new Date(ts))/60000);const x=m<60?m+" "+(lang==="ar"?"د":"min"):m<1440?Math.round(m/60)+" "+(lang==="ar"?"س":"h"):Math.round(m/1440)+" "+(lang==="ar"?"يوم":"d");return NUMLAT(new Date(ts).toLocaleString("en-GB"))+" ("+t("ago")+" "+x+")"}
 function sum(a,f){return a.reduce((s,x)=>s+(+f(x)||0),0)}
 const V={};
 V.home=D=>{const f=fromDate(),sa=(D.sales||[]).filter(s=>s.status==="done"&&s.ts>=f),ex=sum((D.expenses||[]).filter(e=>e.ts>=f),e=>e.amount),mv=(D.stock_moves||[]).filter(m=>m.ts>=f),waste=sum(mv.filter(m=>m.kind==="waste"),m=>m.cost_total),bought=sum(mv.filter(m=>m.kind==="purchase"),m=>m.cost_total),rev=sum(sa,s=>s.total),cg=sum(sa,s=>s.cogs),net=rev-cg-ex-waste;

@@ -42,6 +42,7 @@ SYNC_STARTED = False
 INTEGRITY = (sqlite3.IntegrityError, SQL.IntegrityError)  # the two drivers raise different classes
 MIGRATED_FROM = None  # set when a plaintext database was encrypted on this start
 NOT_A_BACKUP = "الملف ده مش نسخة احتياطية صالحة من البرنامج. اختار ملف cafe.db اللي البرنامج عمله."
+APP_VERSION = "3.0"      # the release number: the exe metadata, the window title, the settings screen and the phone sync
 _BACKUP_COLUMNS = (("sales", "id, ts, total, method"), ("users", "id, username, role, pw"),
                    ("products", "id, name, price"), ("sale_items", "id, sale_id, qty"))
 
@@ -379,7 +380,7 @@ def _start_sync():
     if SYNC_STARTED or "--no-sync" in sys.argv or not LIC.get("ok"):
         return False
     SYNC_STARTED = True
-    cafe_sync.start(conn, LOCK, data_dir=data_dir(), backup_dir=backup_dir(), machine=MACHINE)
+    cafe_sync.start(conn, LOCK, data_dir=data_dir(), backup_dir=backup_dir(), machine=MACHINE, version=APP_VERSION)
     return True
 
 
@@ -387,7 +388,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, name TEXT, role TEXT, salt TEXT, pw TEXT, active INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS ingredients(id INTEGER PRIMARY KEY, name TEXT UNIQUE, unit TEXT, stock REAL DEFAULT 0, cost REAL DEFAULT 0, min_stock REAL DEFAULT 0, spoon REAL DEFAULT 0, active INTEGER DEFAULT 1);
-CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL, active INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, name TEXT, category TEXT, price REAL, active INTEGER DEFAULT 1, sort INTEGER DEFAULT 100, mode TEXT DEFAULT 'recipe');
 CREATE TABLE IF NOT EXISTS recipe(product_id INTEGER, ingredient_id INTEGER, qty REAL);
 CREATE TABLE IF NOT EXISTS sales(id INTEGER PRIMARY KEY, ts TEXT, user_id INTEGER, user TEXT, subtotal REAL, discount REAL, tax REAL, total REAL, cogs REAL, method TEXT, status TEXT DEFAULT 'done', note TEXT, order_type TEXT DEFAULT 'dinein');
 CREATE TABLE IF NOT EXISTS drawer(id INTEGER PRIMARY KEY, shift_id INTEGER, user TEXT, ts TEXT, kind TEXT, amount REAL);
@@ -494,6 +495,10 @@ def ensure_pos_schema(c):
         if col not in _cols(c, "sales"):
             c.execute("ALTER TABLE sales ADD COLUMN %s %s" % (col, decl))
     c.execute("INSERT OR IGNORE INTO settings(k,v) VALUES('order_no','1000')")
+    if "sort" not in _cols(c, "products"):      # the menu keeps its own order on the board
+        c.execute("ALTER TABLE products ADD COLUMN sort INTEGER DEFAULT 100")
+    if "mode" not in _cols(c, "products"):      # 'recipe' = made from ingredients, 'unit' = sold as it is
+        c.execute("ALTER TABLE products ADD COLUMN mode TEXT DEFAULT 'recipe'")
     if "table_id" not in _cols(c, "orders"):
         c.execute("ALTER TABLE orders ADD COLUMN table_id INTEGER")
     if not c.execute("SELECT COUNT(*) n FROM tables").fetchone()["n"]:
@@ -527,21 +532,164 @@ def init_db():
                 c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, v))
             seed(c)
             log(c, "system", "init", "database created with demo data")
+        if "role" in {r[1] for r in c.execute("PRAGMA table_info(users)")} and \
+           not c.execute("SELECT 1 FROM users WHERE role=?", (MOD_ROLE,)).fetchone():
+            row = c.execute("SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1").fetchone()
+            if row:                                   # the owner's own account, kept as it is
+                c.execute("UPDATE users SET role=? WHERE id=?", (MOD_ROLE, row["id"]))
+                log(c, "system", "role_moderator", "user #%s" % row["id"])
+        menu_in_arabic(c)          # a shop that predates the Arabic menu gets it once, here
+        if not c.execute("SELECT 1 FROM settings WHERE k=?", (MENU_UNITS_FLAG,)).fetchone():
+            ensure_stock(c)        # the cans, the bottles and the fruit the menu is made from
+            install_menu(c)
+            ensure_add_section(c)
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (MENU_UNITS_FLAG, "1"))
+
+# ---------- the menu ----------
+# What a baladi Egyptian cafe writes on the board: Arabic names, prices in EGP, one line per drink.
+# A recipe is only given where the drink is made from something the shop already stocks; a drink
+# with no recipe simply draws nothing down from stock until the owner sets one in the product editor.
+MENU = [
+    # قهوة
+    ("قهوة تركي (بلدي) سادة", "قهوة", 15, {"بن": 12, "سكر": 5, "كوب ورقي": 1}),
+    ("قهوة تركي (بلدي) مضبوط", "قهوة", 17, {"بن": 12, "سكر": 8, "كوب ورقي": 1}),
+    ("قهوة تركي (بلدي) زيادة", "قهوة", 20, {"بن": 12, "سكر": 12, "كوب ورقي": 1}),
+    ("قهوة فرنساوي", "قهوة", 25, {"بن": 14, "سكر": 5, "كوب ورقي": 1}),
+    ("إسبريسو سادة", "قهوة", 25, {"بن": 9, "كوب ورقي": 1}),
+    ("إسبريسو دوبل", "قهوة", 35, {"بن": 18, "كوب ورقي": 1}),
+    ("نسكافيه", "قهوة", 25, {}),
+    ("نسكافيه باللبن", "قهوة", 30, {}),
+    ("كابتشينو", "قهوة", 40, {"بن": 9, "لبن": 120, "كوب ورقي": 1}),
+    ("لاتيه", "قهوة", 40, {"بن": 9, "لبن": 180, "كوب ورقي": 1}),
+    ("آيس كوفي", "قهوة", 45, {"بن": 9, "لبن": 100, "سكر": 6, "كوب ورقي": 1}),
+    # شاي وأعشاب
+    ("شاي", "شاي وأعشاب", 10, {"شاي ناشف": 3, "سكر": 12, "كوب ورقي": 1}),
+    ("شاي باللبن", "شاي وأعشاب", 15, {"شاي ناشف": 3, "سكر": 12, "لبن": 80, "كوب ورقي": 1}),
+    ("شاي أخضر", "شاي وأعشاب", 12, {"شاي ناشف": 3, "سكر": 12, "كوب ورقي": 1}),
+    ("شاي بالنعناع", "شاي وأعشاب", 12, {"شاي ناشف": 3, "سكر": 12, "نعناع": 2, "كوب ورقي": 1}),
+    ("كركديه", "شاي وأعشاب", 15, {}),
+    ("كركديه بارد", "شاي وأعشاب", 20, {}),
+    ("حلبة", "شاي وأعشاب", 15, {}),
+    ("ينسون", "شاي وأعشاب", 12, {}),
+    ("قرفة باللبن", "شاي وأعشاب", 25, {}),
+    ("سحلب", "شاي وأعشاب", 30, {}),
+    ("سحلب بالمكسرات", "شاي وأعشاب", 40, {}),
+    ("هوت شوكليت", "شاي وأعشاب", 35, {}),
+    # عصائر
+    ("عصير برتقال", "عصائر", 30, {"برتقال": 250}),
+    ("عصير ليمون", "عصائر", 20, {"ليمون": 150}),
+    ("عصير مانجو", "عصائر", 40, {"مانجو": 200}),
+    ("عصير فراولة", "عصائر", 35, {"فراولة": 150}),
+    ("عصير جوافة", "عصائر", 30, {"جوافة": 200}),
+    ("عصير قصب", "عصائر", 15, {"قصب": 300}),
+    ("عصير تمر هندي", "عصائر", 20, {}),
+    ("عصير خروب", "عصائر", 20, {}),
+    ("سوبيا", "عصائر", 25, {}),
+    # مشروبات غازية
+    ("كوكاكولا", "مشروبات غازية", 15, {"كانز كوكاكولا": 1}),
+    ("سبرايت", "مشروبات غازية", 15, {"كانز سبرايت": 1}),
+    ("فانتا", "مشروبات غازية", 15, {"كانز فانتا": 1}),
+    ("فيروز", "مشروبات غازية", 20, {"قزازة فيروز": 1}),
+    ("مياه معدنية", "مشروبات غازية", 5, {"قزازة مياه": 1}),
+    ("مياه غازية", "مشروبات غازية", 7, {"قزازة مياه غازية": 1}),
+    # تيك أواي
+    ("شاي تيك أواي", "تيك أواي", 18, {"شاي ناشف": 3, "سكر": 12, "كوب ورقي": 1}),
+]
+MENU_FLAG = "menu_ar"        # set once the Arabic menu is in place, so it never runs a second time
+MENU_UNITS_FLAG = "menu_units"   # set once the shelf and the sold-as-it-is wiring are in place
+LEGACY_STOCK = {"Tea (loose)": "شاي ناشف", "Sugar": "سكر", "Milk": "لبن",
+                "Coffee beans": "بن", "Mint": "نعناع", "Paper cup": "كوب ورقي"}
+LEGACY_MENU = {"Tea": "شاي", "Tea with mint": "شاي بالنعناع", "Tea with milk": "شاي باللبن",
+               "Coffee": "قهوة تركي (بلدي) سادة", "Takeaway tea": "شاي تيك أواي"}
+
+
+ADD_CAT = "إضافة منتجات"      # the section the owner adds his own products into
+
+
+def menu_mode(rec):
+    """One stock item at one unit means the drink is sold as it is (a can, a bottle)."""
+    return "unit" if len(rec) == 1 and list(rec.values())[0] == 1 else "recipe"
+
+
+def install_menu(c):
+    """Put every drink on the board that is not there yet. A drink that is already there is left
+    exactly as the owner has it, so a second run changes nothing and never undoes an edit."""
+    have = {r["name"]: r["id"] for r in c.execute("SELECT id,name FROM products")}
+    ing = {r["name"]: r["id"] for r in c.execute("SELECT id,name FROM ingredients")}
+    for pos, (name, cat, price, rec) in enumerate(MENU, 1):
+        pid = have.get(name)
+        if pid is None:
+            pid = c.execute("INSERT INTO products(name,category,price,sort,mode) VALUES(?,?,?,?,?)",
+                            (name, cat, price, pos, menu_mode(rec))).lastrowid
+            have[name] = pid
+        if not rec or c.execute("SELECT 1 FROM recipe WHERE product_id=?", (pid,)).fetchone():
+            continue                    # a drink that already has a recipe is the owner's business
+        for i, q in rec.items():
+            if i in ing:
+                c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, ing[i], q))
+        c.execute("UPDATE products SET mode=? WHERE id=?", (menu_mode(rec), pid))
+
+
+def menu_in_arabic(c):
+    """One time, for a shop that still carries the old English demo drinks: give each of them its
+    Arabic name, category and menu price, then fill in the rest of the menu. Their ids, recipes and
+    sales history stay, and a product the owner added himself is never touched."""
+    if c.execute("SELECT 1 FROM settings WHERE k=?", (MENU_FLAG,)).fetchone():
+        return
+    row_of = {m[0]: (pos, m) for pos, m in enumerate(MENU, 1)}
+    for en, ar in LEGACY_STOCK.items():          # the stock the drinks are made from, same treatment
+        old = c.execute("SELECT id FROM ingredients WHERE name=?", (en,)).fetchone()
+        if old and not c.execute("SELECT id FROM ingredients WHERE name=?", (ar,)).fetchone():
+            c.execute("UPDATE ingredients SET name=? WHERE id=?", (ar, old["id"]))
+    for en, ar in LEGACY_MENU.items():
+        old = c.execute("SELECT id FROM products WHERE name=?", (en,)).fetchone()
+        if old and not c.execute("SELECT id FROM products WHERE name=?", (ar,)).fetchone():
+            pos, m = row_of[ar]
+            c.execute("UPDATE products SET name=?,category=?,price=?,sort=? WHERE id=?", (ar, m[1], m[2], pos, old["id"]))
+    ensure_stock(c)          # the cans, the bottles and the fruit the new menu is made from
+    install_menu(c)
+    ensure_add_section(c)
+    c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (MENU_FLAG, "1"))
+
+
+# The shelf the menu is made from. A sealed can or bottle is one unit of stock on its own: selling
+# one takes one, it is never a mix of ingredients. Fruit is weighed in grams.
+STOCK = [
+    ("شاي ناشف", "g", 5000, 0.30, 1000, 3), ("سكر", "g", 20000, 0.04, 3000, 12),
+    ("لبن", "ml", 10000, 0.03, 2000, 0), ("بن", "g", 3000, 0.60, 500, 8),
+    ("نعناع", "g", 500, 0.10, 100, 0), ("كوب ورقي", "pcs", 300, 1.0, 50, 0),
+    ("كانز كوكاكولا", "pcs", 24, 8.00, 12, 0), ("كانز سبرايت", "pcs", 24, 8.00, 12, 0),
+    ("كانز فانتا", "pcs", 24, 8.00, 12, 0), ("قزازة فيروز", "pcs", 12, 12.00, 6, 0),
+    ("قزازة مياه", "pcs", 48, 2.50, 12, 0), ("قزازة مياه غازية", "pcs", 24, 4.00, 12, 0),
+    ("برتقال", "g", 5000, 0.015, 2000, 0), ("ليمون", "g", 3000, 0.020, 1000, 0),
+    ("مانجو", "g", 3000, 0.040, 1000, 0), ("فراولة", "g", 2000, 0.050, 1000, 0),
+    ("جوافة", "g", 3000, 0.030, 1000, 0), ("قصب", "g", 10000, 0.005, 3000, 0),
+]
+
+
+def ensure_stock(c):
+    """Put the shelf in place: a stock item that is missing is added with its opening count, and an
+    item that is already there is never touched, so a second run changes nothing."""
+    have = {r["name"] for r in c.execute("SELECT name FROM ingredients")}
+    for name, unit, stock, cost, min_stock, spoon in STOCK:
+        if name in have:
+            continue
+        c.execute("INSERT INTO ingredients(name,unit,stock,cost,min_stock,spoon) VALUES(?,?,?,?,?,?)",
+                  (name, unit, stock, cost, min_stock, spoon))
+
+
+def ensure_add_section(c):
+    """The section the owner adds his own products into. It exists even while it is still empty."""
+    c.execute("INSERT OR IGNORE INTO categories(name) VALUES(?)", (ADD_CAT,))
+
 
 def seed(c):
-    """Demo data so the app is usable at once. The admin can edit or delete it."""
-    ing = [("Tea (loose)", "g", 5000, 0.30, 1000, 3), ("Sugar", "g", 20000, 0.04, 3000, 12), ("Milk", "ml", 10000, 0.03, 2000, 0),
-           ("Coffee beans", "g", 3000, 0.60, 500, 8), ("Mint", "g", 500, 0.10, 100, 0), ("Paper cup", "pcs", 300, 1.0, 50, 0)]
-    ids = {}
-    for n, u, s, cost, m, sp in ing:
-        ids[n] = c.execute("INSERT INTO ingredients(name,unit,stock,cost,min_stock,spoon) VALUES(?,?,?,?,?,?)", (n, u, s, cost, m, sp)).lastrowid
-    prods = [("Tea", "Hot drinks", 15, {"Tea (loose)": 3, "Sugar": 12}), ("Tea with mint", "Hot drinks", 20, {"Tea (loose)": 3, "Sugar": 12, "Mint": 2}),
-             ("Tea with milk", "Hot drinks", 22, {"Tea (loose)": 3, "Sugar": 12, "Milk": 80}), ("Coffee", "Hot drinks", 25, {"Coffee beans": 8, "Sugar": 6}),
-             ("Takeaway tea", "Takeaway", 18, {"Tea (loose)": 3, "Sugar": 12, "Paper cup": 1})]
-    for n, cat, price, rec in prods:
-        pid = c.execute("INSERT INTO products(name,category,price) VALUES(?,?,?)", (n, cat, price)).lastrowid
-        for i, q in rec.items():
-            c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, ids[i], q))
+    """Demo data so the app is usable at once: the stock the drinks are made from, and the menu.
+    The admin can edit or delete any of it."""
+    ensure_stock(c)
+    install_menu(c)
+    ensure_add_section(c)
+    c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (MENU_FLAG, "1"))
 
 # ---------- business logic ----------
 class Err(Exception):
@@ -562,32 +710,49 @@ def product_cost(c, pid):
 
 def api_products(c, u, d):
     out = []
-    for p in c.execute("SELECT * FROM products WHERE active=1 ORDER BY category,name"):
+    for p in c.execute("SELECT * FROM products WHERE active=1 ORDER BY category,sort,name"):
         rec = [dict(r) for r in c.execute("SELECT r.ingredient_id,r.qty,i.name,i.unit,i.stock,i.cost,i.spoon FROM recipe r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?", (p["id"],))]
         can = min([int(r["stock"] // r["qty"]) for r in rec if r["qty"] > 0], default=None)
         item = dict(p, can_make=can)
-        if u["role"] == "admin":
+        if is_mgr(u):
             item["recipe"] = rec
             item["cost"] = sum(r["qty"] * r["cost"] for r in rec)
         out.append(item)
     return out
 
 def api_product_save(c, u, d):
+    """Save a product either way round: 'recipe' is made from ingredients, 'unit' is sold as it is
+    and takes one off its own stock item for every sale. Nothing else has to be set up first."""
     need_admin(u)
     name = (d.get("name") or "").strip()
     if not name or num(d.get("price"), -1) < 0:
         raise Err("name_price")
+    mode = "unit" if str(d.get("mode") or "") == "unit" else "recipe"
+    cat = d.get("category") or "General"
     if d.get("id"):
         pid = int(d["id"])
-        c.execute("UPDATE products SET name=?,category=?,price=? WHERE id=?", (name, d.get("category") or "General", num(d["price"]), pid))
+        c.execute("UPDATE products SET name=?,category=?,price=?,mode=? WHERE id=?", (name, cat, num(d["price"]), mode, pid))
         c.execute("DELETE FROM recipe WHERE product_id=?", (pid,))
     else:
-        pid = c.execute("INSERT INTO products(name,category,price) VALUES(?,?,?)", (name, d.get("category") or "General", num(d["price"]))).lastrowid
-    for r in d.get("recipe", []):
-        if num(r.get("qty")) > 0:
-            c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, int(r["ingredient_id"]), num(r["qty"])))
-    log(c, u["username"], "product_save", "%s price=%s" % (name, d["price"]))
-    return {"id": pid}
+        pid = c.execute("INSERT INTO products(name,category,price,mode) VALUES(?,?,?,?)", (name, cat, num(d["price"]), mode)).lastrowid
+    if mode == "unit":
+        iid = int(d.get("unit_ingredient_id") or 0)
+        if iid:
+            if not c.execute("SELECT id FROM ingredients WHERE id=? AND active=1", (iid,)).fetchone():
+                raise Err("bad_input")
+        else:
+            # sold as it is and nothing picked: its own stock item, under the product's own name
+            row = c.execute("SELECT id FROM ingredients WHERE name=?", (name,)).fetchone()
+            iid = row["id"] if row else c.execute(
+                "INSERT INTO ingredients(name,unit,cost,min_stock,spoon,stock) VALUES(?,?,?,?,?,0)",
+                (name, "pcs", 0, 0, 0)).lastrowid
+        c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, iid, 1))
+    else:
+        for r in d.get("recipe", []):
+            if num(r.get("qty")) > 0:
+                c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, int(r["ingredient_id"]), num(r["qty"])))
+    log(c, u["username"], "product_save", "%s price=%s mode=%s" % (name, d["price"], mode))
+    return {"id": pid, "mode": mode}
 
 def api_product_delete(c, u, d):
     need_admin(u)
@@ -607,7 +772,7 @@ def api_ingredients(c, u, d):
         r["yield"] = [{"product": x["pn"], "cups": int(r["stock"] // x["q"]) if x["q"] > 0 else None, "per": x["q"]} for x in use.get(r["id"], [])]
         daily = used7.get(r["id"], 0) / 7.0
         r["days_left"] = round(r["stock"] / daily, 1) if daily > 0 else None
-        if u["role"] != "admin":
+        if not is_mgr(u):
             r.pop("cost")
     return rows
 
@@ -885,7 +1050,7 @@ def api_stock_in(c, u, d):
     qty = num(d.get("qty"))
     if not i or qty <= 0:
         raise Err("bad_input")
-    total = num(d.get("cost_total")) if u["role"] == "admin" else 0.0
+    total = num(d.get("cost_total")) if is_mgr(u) else 0.0
     newcost = i["cost"]
     if total > 0:
         newcost = (i["stock"] * i["cost"] + total) / (max(i["stock"], 0) + qty)
@@ -909,7 +1074,7 @@ def api_stock_out(c, u, d):
 def api_stock_moves(c, u, d):
     q = "SELECT m.*, i.name, i.unit FROM stock_moves m JOIN ingredients i ON i.id=m.ingredient_id ORDER BY m.id DESC LIMIT 200"
     rows = [dict(r) for r in c.execute(q)]
-    if u["role"] != "admin":
+    if not is_mgr(u):
         for r in rows:
             r.pop("cost_total")
     return rows
@@ -965,7 +1130,7 @@ def api_sale(c, u, d):
 
 def api_sales(c, u, d):
     where, args = "1=1", []
-    if u["role"] != "admin":  # cashier sees only own sales from today
+    if not is_mgr(u):  # cashier sees only own sales from today
         where, args = "user_id=? AND ts>=?", [u["id"], datetime.now().strftime("%Y-%m-%d")]
     rows = [dict(r) for r in c.execute(
         "SELECT s.*, o.id AS order_id, COALESCE(o.table_no, s.table_no) AS table_no, o.no AS order_no, o.status AS order_status"
@@ -973,7 +1138,7 @@ def api_sales(c, u, d):
         " ORDER BY s.id DESC LIMIT 200", args)]
     for r in rows:
         r["items"] = [dict(x) for x in c.execute("SELECT name,qty,price FROM sale_items WHERE sale_id=?", (r["id"],))]
-        if u["role"] != "admin":
+        if not is_mgr(u):
             r.pop("cogs")
     return rows
 
@@ -983,13 +1148,15 @@ def _reverse_stock(c, sid):
     c.execute("DELETE FROM stock_moves WHERE kind='sale' AND ref=?", (str(sid),))
 
 def api_sale_void(c, u, d):
+    """A manager may void any past sale, but the reason is part of the record."""
     need_admin(u)
+    reason = str(d.get("reason") or "").strip() or "بدون سبب"
     s = c.execute("SELECT * FROM sales WHERE id=? AND status='done'", (int(d["id"]),)).fetchone()
     if not s:
         raise Err("bad_input")
     _reverse_stock(c, s["id"])
     c.execute("UPDATE sales SET status='void' WHERE id=?", (s["id"],))
-    log(c, u["username"], "sale_void", "#%s total=%s" % (s["id"], s["total"]))
+    log(c, u["username"], "sale_void", "#%s total=%s reason=%s" % (s["id"], s["total"], reason))
     return {}
 
 def api_expense_add(c, u, d):
@@ -1050,10 +1217,13 @@ def api_user_save(c, u, d):
     if d.get("id"):
         uid = int(d["id"])
         row = c.execute("SELECT * FROM users WHERE id=?", (uid,)).fetchone()
-        if row["role"] == "admin" and (d.get("role") != "admin" or not d.get("active", 1)) and \
-           c.execute("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1 AND id<>?", (uid,)).fetchone()["n"] == 0:
+        keep_mod = row["role"] == MOD_ROLE
+        role = MOD_ROLE if keep_mod else (d.get("role") if d.get("role") in ("admin", "cashier") else "cashier")
+        active = 1 if (keep_mod or d.get("active", 1)) else 0   # the moderator account cannot be switched off
+        if (row["role"] in ("admin", MOD_ROLE)) and (role not in ("admin", MOD_ROLE) or not active) and \
+           c.execute("SELECT COUNT(*) n FROM users WHERE role IN ('admin',?) AND active=1 AND id<>?", (MOD_ROLE, uid)).fetchone()["n"] == 0:
             raise Err("last_admin")
-        c.execute("UPDATE users SET name=?,role=?,active=? WHERE id=?", (d.get("name", ""), d.get("role", "cashier"), 1 if d.get("active", 1) else 0, uid))
+        c.execute("UPDATE users SET name=?,role=?,active=? WHERE id=?", (d.get("name", ""), role, active, uid))
         if d.get("password"):
             salt = secrets.token_hex(16)
             c.execute("UPDATE users SET salt=?,pw=?,pw_default=?,pin=NULL,pin_salt=NULL WHERE id=?",
@@ -1165,7 +1335,7 @@ def api_sync_status(c, u, d):
     st.update(has_pw=bool(cfg["pw"]), on=cfg["on"])
     if lb and not st.get("last_backup"):
         st["last_backup"] = datetime.fromtimestamp(float(lb[0])).strftime("%Y-%m-%d %H:%M:%S")
-    if u["role"] == "admin":
+    if is_mgr(u):
         st.update(url=cfg["url"], email=cfg["email"], key=cfg["key"])
     return st
 
@@ -1187,8 +1357,16 @@ def api_sync_save(c, u, d):
         cafe_sync.snapshot_now("manual")
     return {}
 
+MOD_ROLE = "moderator"   # Peter's own role: every manager power, and never offered on the staff screen
+
+
+def is_mgr(u):
+    """The admin and the moderator hold the same powers. The moderator is simply not on the menu."""
+    return bool(u) and u.get("role") in ("admin", MOD_ROLE)
+
+
 def need_admin(u):
-    if u["role"] != "admin":
+    if not is_mgr(u):
         raise Err("forbidden")
 
 
@@ -1220,7 +1398,7 @@ def _closed(c, u):
 
 def _own(c, u, o):
     """A cashier works only inside his own shift; the manager can touch anything."""
-    if u["role"] != "admin" and o["shift_id"] and o["shift_id"] != u.get("shift"):
+    if not is_mgr(u) and o["shift_id"] and o["shift_id"] != u.get("shift"):
         raise Err("forbidden")
 
 def _next_order_no(c):
@@ -1258,7 +1436,7 @@ def api_tables(c, u, d):
                       "opened": od["opened"], "by": od["opened_by"],
                       "qty": sum(i["qty"] for i in od["items"])})
     out = {"tables": tables, "open": loose}
-    if u["role"] == "admin":
+    if is_mgr(u):
         out["all"] = [dict(r) for r in c.execute("SELECT * FROM tables ORDER BY sort, id")]
     return out
 
@@ -1448,7 +1626,8 @@ def api_order_void(c, u, d):
             c.execute("UPDATE sales SET status='void' WHERE id=?", (sale["id"],))
             amount = sale["total"]
     c.execute("UPDATE orders SET status='void', void_amount=?, closed=? WHERE id=?", (amount, now(), row["id"]))
-    log(c, u["username"], "order_void", "#%s amount=%s" % (row["no"], amount))
+    reason = str(d.get("reason") or "").strip()
+    log(c, u["username"], "order_void", "#%s amount=%s%s" % (row["no"], amount, (" reason=" + reason) if reason else ""))
     o = _order(c, row["id"])
     o["amount"] = amount
     return o
@@ -1464,7 +1643,8 @@ def api_payment_undo(c, u, d):
         _reverse_stock(c, sale["id"])
         c.execute("UPDATE sales SET status='undone' WHERE id=?", (sale["id"],))
     c.execute("UPDATE orders SET status='open', sale_id=NULL, closed=NULL WHERE id=?", (row["id"],))
-    log(c, u["username"], "payment_undo", "#%s" % (row["no"],))
+    reason = str(d.get("reason") or "").strip()
+    log(c, u["username"], "payment_undo", "#%s%s" % (row["no"], (" reason=" + reason) if reason else ""))
     return _order(c, row["id"])
 
 def api_shift_summary(c, u, d):
@@ -1510,7 +1690,7 @@ def api_shift_close(c, u, d):
 
 def api_shift_reopen(c, u, d):
     """A mistaken close can be cleared while the session is still open."""
-    if u["role"] != "admin":
+    if not is_mgr(u):
         raise Err("forbidden")
     c.execute("DELETE FROM drawer WHERE shift_id=? AND kind IN ('close','owner')", (u.get("shift"),))
     return api_shift_summary(c, u, d)
@@ -1599,7 +1779,7 @@ class H(BaseHTTPRequestHandler):
             with open(os.path.join(resource_dir(), "activate.html"), "rb") as f:
                 return self.send(200, f.read(), "text/html; charset=utf-8")
         u, _ = self.user()
-        if p.path == "/api/backup" and u and u["role"] == "admin":
+        if p.path == "/api/backup" and u and is_mgr(u):
             bpath = os.path.join(data_dir(), "_backup.tmp")
             with LOCK:
                 src = conn(); dst = conn(bpath); src.backup(dst); dst.close(); src.close()
@@ -1607,7 +1787,7 @@ class H(BaseHTTPRequestHandler):
                     data = f.read()
                 _discard(bpath)  # never leave a full copy of the database lying in data/
             return self.send(200, data, "application/octet-stream", {"Content-Disposition": "attachment; filename=cafe-backup-%s.db" % datetime.now().strftime("%Y%m%d-%H%M")})
-        if p.path in ("/api/export", "/api/products.csv", "/api/ingredients.csv") and u and u["role"] == "admin":
+        if p.path in ("/api/export", "/api/products.csv", "/api/ingredients.csv") and u and is_mgr(u):
             q = {k: v[0] for k, v in parse_qs(p.query).items()}
             with LOCK, tx() as c:
                 if p.path == "/api/products.csv":
@@ -1622,7 +1802,7 @@ class H(BaseHTTPRequestHandler):
     def restore(self, raw):
         """Admin only: replace the local database with an uploaded backup file."""
         u, _ = self.user()
-        if not u or u["role"] != "admin":
+        if not u or not is_mgr(u):
             return self.send(401, {"error": "auth"})
         if len(raw) < 4096 or len(raw) > 300 * 1024 * 1024:
             return self.send(400, {"error": "bad_file"})
@@ -1738,7 +1918,7 @@ class H(BaseHTTPRequestHandler):
                 st = settings(c)
                 pins = [{"id": r["id"], "name": r["name"]} for r in
                         c.execute("SELECT id,name FROM users WHERE active=1 AND pin_salt IS NOT NULL ORDER BY name")]
-            return self.send(200, dict({k: st.get(k) for k in ("cafe_name", "currency", "lang")}, pin_users=pins))
+            return self.send(200, dict({k: st.get(k) for k in ("cafe_name", "currency", "lang")}, pin_users=pins, version=APP_VERSION))
         if name == "login_pin":
             ip = self.client_address[0]
             f = FAILS.get(ip, (0, 0))

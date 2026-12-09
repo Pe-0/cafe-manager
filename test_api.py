@@ -204,20 +204,20 @@ try:
     assert c("sale",{"items":[{"id":pr[0]["id"],"qty":1}],"method":"cash"})["error"]=="default_password", "default password must block selling"
     print("password change:",c("change_password",{"old":"cashier123","new":"cashier999"}))
     print("cashier admin call:",c("report"))
-    tea=[x for x in pr if x["name"]=="Tea"][0]
+    tea=[x for x in pr if x["name"]=="شاي"][0]
     print("sale",c("sale",{"items":[{"id":tea["id"],"qty":3}],"method":"cash"}))
     ing={i["name"]:i for i in a("ingredients")}
-    print("tea stock",ing["Tea (loose)"]["stock"],"sugar",ing["Sugar"]["stock"])  # 5000-9, 20000-36
-    assert ing["Tea (loose)"]["stock"]==4991 and ing["Sugar"]["stock"]==19964, ("sale must deduct ingredients", ing["Tea (loose)"]["stock"], ing["Sugar"]["stock"])
+    print("tea stock",ing["شاي ناشف"]["stock"],"sugar",ing["سكر"]["stock"])  # 5000-9, 20000-36
+    assert ing["شاي ناشف"]["stock"]==4991 and ing["سكر"]["stock"]==19964, ("sale must deduct ingredients", ing["شاي ناشف"]["stock"], ing["سكر"]["stock"])
     print("cashier ingredient keys has cost?", "cost" in c("ingredients")[0])
-    print(a("stock_in",{"ingredient_id":ing["Tea (loose)"]["id"],"qty":1000,"cost_total":400}))
-    print(a("stock_out",{"ingredient_id":ing["Sugar"]["id"],"qty":500,"kind":"waste"}))
+    print(a("stock_in",{"ingredient_id":ing["شاي ناشف"]["id"],"qty":1000,"cost_total":400}))
+    print(a("stock_out",{"ingredient_id":ing["سكر"]["id"],"qty":500,"kind":"waste"}))
     print(a("expense_add",{"category":"Rent","amount":100}))
     today=time.strftime("%Y-%m-%d")
     r=a("report",{"from":today,"to":today}); print({k:r[k] for k in("revenue","cogs","gross","expenses","waste","net","paid_out")})
     big=c("sale",{"items":[{"id":tea["id"],"qty":9999}]}); print("oversell",big)
     sid=c("sales")[0]["id"]; print("cashier void",c("sale_void",{"id":sid})); print("admin void",a("sale_void",{"id":sid}))
-    print("stock after void",{i["name"]:i["stock"] for i in a("ingredients")}["Tea (loose)"])
+    print("stock after void",{i["name"]:i["stock"] for i in a("ingredients")}["شاي ناشف"])
     print([ (s["user"],s["minutes"],s["open"],s["actions"]) for s in a("shifts")])
     print("drawer",c("drawer_set",{"kind":"open","amount":100}),c("sale",{"items":[{"id":tea["id"],"qty":1}],"order_type":"takeaway"}),c("drawer_set",{"kind":"close","amount":160}))
     print([(s["user"],s["drawer_open"],s["cash_sales"],s["drawer_expected"],s["drawer_diff"]) for s in a("shifts")])
@@ -228,23 +228,23 @@ try:
     # ---------- POS order layer (cashier flow) ----------
     print("--- POS order layer")
     q=client(); print(q("login",{"username":"cashier","password":"cashier999"}))
-    pr2=q("products"); tea=[x for x in pr2 if x["name"]=="Tea"][0]
+    pr2=q("products"); tea=[x for x in pr2 if x["name"]=="شاي"][0]
     assert q("order_save",{"table":"7","items":[{"id":tea["id"],"qty":1}]}).get("error")=="no_float", "float gate"
     assert "error" not in q("drawer_set",{"kind":"open","amount":500}), "the drawer must open"
     assert q("order_save",{"table":"","items":[{"id":tea["id"],"qty":1}]}).get("error")=="no_table"
     assert q("order_save",{"table":"7","items":[]}).get("error")=="empty_cart"
     o=q("order_save",{"table":"7","items":[{"id":tea["id"],"qty":2}],"note":"no sugar"})
-    assert o["no"]==1001 and o["total"]==30.0 and o["status"]=="open", o
-    assert o["added"]==[{"name":"Tea","qty":2}], o["added"]
+    assert o["no"]==1001 and o["total"]==20.0 and o["status"]=="open", o
+    assert o["added"]==[{"name":"شاي","qty":2}], o["added"]
     o2=q("order_save",{"order_id":o["id"],"table":"7","items":[{"id":tea["id"],"qty":3}],"note":"no sugar"})
-    assert o2["total"]==45.0 and o2["added"]==[{"name":"Tea","qty":1}], (o2["total"],o2["added"])
-    stock=lambda: [i for i in q("ingredients") if i["name"]=="Tea (loose)"][0]["stock"]
+    assert o2["total"]==30.0 and o2["added"]==[{"name":"شاي","qty":1}], (o2["total"],o2["added"])
+    stock=lambda: [i for i in q("ingredients") if i["name"]=="شاي ناشف"][0]["stock"]
     before=stock()
     paid=q("order_pay",{"order_id":o["id"],"tendered":100})
-    assert paid["change"]==55.0, paid
+    assert paid["change"]==70.0, paid
     assert q("orders")==[], "paid order leaves the board"
     h=q("sales")[0]
-    assert (h["order_no"],h["table_no"],h["tendered"],h["change_due"])==(1001,7,100.0,55.0), h
+    assert (h["order_no"],h["table_no"],h["tendered"],h["change_due"])==(1001,7,100.0,70.0), h
     assert stock()==before-9, ("stock deducted at payment", before, stock())
     assert q("payment_undo",{"order_id":o["id"]})["status"]=="open"
     assert stock()==before, "undo returns stock"
@@ -253,11 +253,11 @@ try:
     s=q("shift_summary")
     assert s["open"]==500 and s["paid"]==0 and s["voids"]==0 and s["open_orders"]==0, s
     o3=q("order_save",{"table":"3","items":[{"id":tea["id"],"qty":1}]}); assert o3["no"]==1002, o3["no"]
-    p3=q("order_pay",{"order_id":o3["id"],"tendered":15}); assert p3["change"]==0.0, p3
+    p3=q("order_pay",{"order_id":o3["id"],"tendered":10}); assert p3["change"]==0.0, p3
     s=q("shift_summary")
-    assert (s["paid"],s["net"],s["expected"],s["paid_count"])==(15.0,15.0,515.0,1), s
-    closed=q("shift_close",{"counted":515,"owner":520})
-    assert closed["counted"]==515.0 and closed["diff"]==0.0 and closed["owner"]==520.0, closed
+    assert (s["paid"],s["net"],s["expected"],s["paid_count"])==(10.0,10.0,510.0,1), s
+    closed=q("shift_close",{"counted":510,"owner":520})
+    assert closed["counted"]==510.0 and closed["diff"]==0.0 and closed["owner"]==520.0, closed
     assert q("order_save",{"table":"5","items":[{"id":tea["id"],"qty":1}]}).get("error")=="shift_closed", "no selling after the drawer is counted"
     print("shift closed", {k:closed[k] for k in ("open","paid","voids","net","expected","counted","diff","owner")})
 
@@ -345,11 +345,11 @@ try:
     assert all(x["order"] is None for x in fl["tables"]), "a fresh floor has no busy table"
     pick=lambda n: [x for x in a("tables")["tables"] if x["name"]==n][0]
     t3,t5,t7,t12=pick("3"),pick("5"),pick("7"),pick("12")
-    pr3=q("products"); tea=[x for x in pr3 if x["name"]=="Tea"][0]
+    pr3=q("products"); tea=[x for x in pr3 if x["name"]=="شاي"][0]
     o3=q("order_save",{"table_id":t3["id"],"items":[{"id":tea["id"],"qty":1}]})
     assert o3["table_no"]=="3" and o3["table_id"]==t3["id"], o3
     busy=pick("3")
-    assert busy["order"] and busy["order"]["total"]==15.0 and busy["order"]["qty"]==1, busy
+    assert busy["order"] and busy["order"]["total"]==10.0 and busy["order"]["qty"]==1, busy
     assert q("order_save",{"table_id":t3["id"],"items":[{"id":tea["id"],"qty":1}]}).get("error")=="table_busy"
     moved=q("order_move",{"order_id":o3["id"],"table_id":t5["id"]})
     assert moved["table_no"]=="5", moved
@@ -358,7 +358,7 @@ try:
     o7=q("order_save",{"table_id":t7["id"],"items":[{"id":tea["id"],"qty":2}]})
     assert q("order_move",{"order_id":o3["id"],"table_id":t7["id"]}).get("error")=="table_busy", "no silent wipe"
     merged=q("order_move",{"order_id":o3["id"],"table_id":t7["id"],"merge":True})
-    assert merged["id"]==o7["id"] and merged["total"]==45.0, merged
+    assert merged["id"]==o7["id"] and merged["total"]==30.0, merged
     assert [i["qty"] for i in merged["items"]]==[2,1], merged["items"]
     assert all(x["id"]!=o3["id"] for x in a("orders")), "the merged order leaves the board"
     a("table_save",{"id":t7["id"],"name":"7A","seats":2})
@@ -370,10 +370,10 @@ try:
     assert q("table_save",{"name":"99"}).get("error")=="forbidden", "only the owner manages the floor"
     assert a("table_save",{"name":"7A"}).get("error")=="name_taken", "table names are unique"
     paid=q("order_pay",{"order_id":o7["id"],"tendered":50})
-    assert paid["change"]==5.0, paid
+    assert paid["change"]==20.0, paid
     row=[s for s in a("sales") if s["order_no"]==o7["no"]][0]
-    assert row["table_no"]=="7A" and row["total"]==45.0, row
-    print("floor: open on 3, moved to 5, merged into 7A (45.0), paid with change, rename followed, deletes guarded")
+    assert row["table_no"]=="7A" and row["total"]==30.0, row
+    print("floor: open on 3, moved to 5, merged into 7A (30.0), paid with change, rename followed, deletes guarded")
 except RETRYABLE as e:          # a dropped connection: say why, with the server's own output
     diagnose("during the API run",e)
     raise
