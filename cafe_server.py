@@ -73,6 +73,36 @@ def _discard(path):
     return False
 
 
+def _restore_into(path):
+    """Put another database's pages into the live one through SQLite itself. Nothing is renamed or
+    moved, so a handle Windows still holds on cafe.db cannot make the restore fail."""
+    src = _db_connect(path)
+    try:
+        with LOCK:
+            dst = _db_connect()
+            try:
+                src.backup(dst)
+            finally:
+                try:
+                    dst.close()
+                except Exception:
+                    pass
+    finally:
+        try:
+            src.close()
+        except Exception:
+            pass
+
+
+def restore_error(e):
+    """Keep the reason a restore failed next to the data, so it can be looked at instead of guessed."""
+    try:
+        with open(os.path.join(data_dir(), "restore-error.txt"), "a", encoding="utf-8") as f:
+            f.write("%s  %s: %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), type(e).__name__, e))
+    except OSError:
+        pass
+
+
 def backup_dir():
     """Where the automatic snapshots live: the user's AppData, not next to the exe."""
     forced = os.environ.get("CAFE_BACKUP_DIR")
@@ -457,6 +487,9 @@ MIGRATIONS = [
     # 2 -> 3: named categories, so a category can exist before its first product
     """CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, name TEXT UNIQUE);
        INSERT OR IGNORE INTO categories(name) SELECT DISTINCT category FROM products WHERE TRIM(COALESCE(category,''))<>'';""",
+    # 3 -> 4: a cost nobody typed is not a cost of zero, and a category can be taken off the list
+    """ALTER TABLE ingredients ADD COLUMN cost_set INTEGER DEFAULT 1;
+       ALTER TABLE categories ADD COLUMN hidden INTEGER DEFAULT 0;""",
 ]
 
 def migrate(c):
@@ -532,6 +565,7 @@ def init_db():
                 c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (k, v))
             seed(c)
             log(c, "system", "init", "database created with demo data")
+        fix_sugar_spoon(c)         # a spoon of sugar is 4 g, once, on shops seeded with 12
         if "role" in {r[1] for r in c.execute("PRAGMA table_info(users)")} and \
            not c.execute("SELECT 1 FROM users WHERE role=?", (MOD_ROLE,)).fetchone():
             row = c.execute("SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1").fetchone()
@@ -544,6 +578,7 @@ def init_db():
             install_menu(c)
             ensure_add_section(c)
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (MENU_UNITS_FLAG, "1"))
+        install_costs(c)           # a drink with no recipe and no price behind it, once, here
 
 # ---------- the menu ----------
 # What a baladi Egyptian cafe writes on the board: Arabic names, prices in EGP, one line per drink.
@@ -557,8 +592,8 @@ MENU = [
     ("قهوة فرنساوي", "قهوة", 25, {"بن": 14, "سكر": 5, "كوب ورقي": 1}),
     ("إسبريسو سادة", "قهوة", 25, {"بن": 9, "كوب ورقي": 1}),
     ("إسبريسو دوبل", "قهوة", 35, {"بن": 18, "كوب ورقي": 1}),
-    ("نسكافيه", "قهوة", 25, {}),
-    ("نسكافيه باللبن", "قهوة", 30, {}),
+    ("نسكافيه", "قهوة", 25, {"نسكافيه": 6, "سكر": 5, "كوب ورقي": 1}),
+    ("نسكافيه باللبن", "قهوة", 30, {"نسكافيه": 6, "لبن": 100, "سكر": 5, "كوب ورقي": 1}),
     ("كابتشينو", "قهوة", 40, {"بن": 9, "لبن": 120, "كوب ورقي": 1}),
     ("لاتيه", "قهوة", 40, {"بن": 9, "لبن": 180, "كوب ورقي": 1}),
     ("آيس كوفي", "قهوة", 45, {"بن": 9, "لبن": 100, "سكر": 6, "كوب ورقي": 1}),
@@ -567,24 +602,24 @@ MENU = [
     ("شاي باللبن", "شاي وأعشاب", 15, {"شاي ناشف": 3, "سكر": 12, "لبن": 80, "كوب ورقي": 1}),
     ("شاي أخضر", "شاي وأعشاب", 12, {"شاي ناشف": 3, "سكر": 12, "كوب ورقي": 1}),
     ("شاي بالنعناع", "شاي وأعشاب", 12, {"شاي ناشف": 3, "سكر": 12, "نعناع": 2, "كوب ورقي": 1}),
-    ("كركديه", "شاي وأعشاب", 15, {}),
-    ("كركديه بارد", "شاي وأعشاب", 20, {}),
-    ("حلبة", "شاي وأعشاب", 15, {}),
-    ("ينسون", "شاي وأعشاب", 12, {}),
-    ("قرفة باللبن", "شاي وأعشاب", 25, {}),
-    ("سحلب", "شاي وأعشاب", 30, {}),
-    ("سحلب بالمكسرات", "شاي وأعشاب", 40, {}),
-    ("هوت شوكليت", "شاي وأعشاب", 35, {}),
+    ("كركديه", "شاي وأعشاب", 15, {"كركديه ناشف": 10, "سكر": 12, "كوب ورقي": 1}),
+    ("كركديه بارد", "شاي وأعشاب", 20, {"كركديه ناشف": 12, "سكر": 15, "كوب ورقي": 1}),
+    ("حلبة", "شاي وأعشاب", 15, {"حلبة": 10, "سكر": 12, "كوب ورقي": 1}),
+    ("ينسون", "شاي وأعشاب", 12, {"ينسون": 6, "سكر": 12, "كوب ورقي": 1}),
+    ("قرفة باللبن", "شاي وأعشاب", 25, {"قرفة": 5, "لبن": 150, "سكر": 10, "كوب ورقي": 1}),
+    ("سحلب", "شاي وأعشاب", 30, {"سحلب": 10, "لبن": 150, "سكر": 10, "كوب ورقي": 1}),
+    ("سحلب بالمكسرات", "شاي وأعشاب", 40, {"سحلب": 10, "لبن": 150, "سكر": 10, "مكسرات": 8, "كوب ورقي": 1}),
+    ("هوت شوكليت", "شاي وأعشاب", 35, {"كاكاو": 10, "لبن": 150, "سكر": 10, "كوب ورقي": 1}),
     # عصائر
-    ("عصير برتقال", "عصائر", 30, {"برتقال": 250}),
-    ("عصير ليمون", "عصائر", 20, {"ليمون": 150}),
-    ("عصير مانجو", "عصائر", 40, {"مانجو": 200}),
-    ("عصير فراولة", "عصائر", 35, {"فراولة": 150}),
-    ("عصير جوافة", "عصائر", 30, {"جوافة": 200}),
-    ("عصير قصب", "عصائر", 15, {"قصب": 300}),
-    ("عصير تمر هندي", "عصائر", 20, {}),
-    ("عصير خروب", "عصائر", 20, {}),
-    ("سوبيا", "عصائر", 25, {}),
+    ("عصير برتقال", "عصائر", 30, {"برتقال": 400, "كوب ورقي": 1}),
+    ("عصير ليمون", "عصائر", 20, {"ليمون": 200, "سكر": 20, "كوب ورقي": 1}),
+    ("عصير مانجو", "عصائر", 40, {"مانجو": 300, "كوب ورقي": 1}),
+    ("عصير فراولة", "عصائر", 35, {"فراولة": 200, "سكر": 10, "كوب ورقي": 1}),
+    ("عصير جوافة", "عصائر", 30, {"جوافة": 300, "سكر": 10, "كوب ورقي": 1}),
+    ("عصير قصب", "عصائر", 15, {"قصب": 400, "كوب ورقي": 1}),
+    ("عصير تمر هندي", "عصائر", 20, {"تمر هندي": 12, "سكر": 15, "كوب ورقي": 1}),
+    ("عصير خروب", "عصائر", 20, {"خروب": 15, "سكر": 15, "كوب ورقي": 1}),
+    ("سوبيا", "عصائر", 25, {"لبن": 200, "سكر": 15, "جوز هند": 10, "كوب ورقي": 1}),
     # مشروبات غازية
     ("كوكاكولا", "مشروبات غازية", 15, {"كانز كوكاكولا": 1}),
     ("سبرايت", "مشروبات غازية", 15, {"كانز سبرايت": 1}),
@@ -593,7 +628,7 @@ MENU = [
     ("مياه معدنية", "مشروبات غازية", 5, {"قزازة مياه": 1}),
     ("مياه غازية", "مشروبات غازية", 7, {"قزازة مياه غازية": 1}),
     # تيك أواي
-    ("شاي تيك أواي", "تيك أواي", 18, {"شاي ناشف": 3, "سكر": 12, "كوب ورقي": 1}),
+    ("شاي تيك أواي", "تيك أواي", 18, {"شاي ناشف": 3, "سكر": 12, "كوب تيك أواي": 1}),
 ]
 MENU_FLAG = "menu_ar"        # set once the Arabic menu is in place, so it never runs a second time
 MENU_UNITS_FLAG = "menu_units"   # set once the shelf and the sold-as-it-is wiring are in place
@@ -655,7 +690,7 @@ def menu_in_arabic(c):
 # The shelf the menu is made from. A sealed can or bottle is one unit of stock on its own: selling
 # one takes one, it is never a mix of ingredients. Fruit is weighed in grams.
 STOCK = [
-    ("شاي ناشف", "g", 5000, 0.30, 1000, 3), ("سكر", "g", 20000, 0.04, 3000, 12),
+    ("شاي ناشف", "g", 5000, 0.30, 1000, 3), ("سكر", "g", 20000, 0.04, 3000, 4),
     ("لبن", "ml", 10000, 0.03, 2000, 0), ("بن", "g", 3000, 0.60, 500, 8),
     ("نعناع", "g", 500, 0.10, 100, 0), ("كوب ورقي", "pcs", 300, 1.0, 50, 0),
     ("كانز كوكاكولا", "pcs", 24, 8.00, 12, 0), ("كانز سبرايت", "pcs", 24, 8.00, 12, 0),
@@ -664,6 +699,14 @@ STOCK = [
     ("برتقال", "g", 5000, 0.015, 2000, 0), ("ليمون", "g", 3000, 0.020, 1000, 0),
     ("مانجو", "g", 3000, 0.040, 1000, 0), ("فراولة", "g", 2000, 0.050, 1000, 0),
     ("جوافة", "g", 3000, 0.030, 1000, 0), ("قصب", "g", 10000, 0.005, 3000, 0),
+    # the dry goods behind the herbal drinks and the instant coffee, at what a kilo costs in the market
+    ("كركديه ناشف", "g", 1000, 0.25, 200, 0), ("ينسون", "g", 500, 0.25, 100, 0),
+    ("حلبة", "g", 1000, 0.20, 200, 0), ("قرفة", "g", 500, 0.30, 100, 0),
+    ("سحلب", "g", 500, 0.60, 100, 0), ("كاكاو", "g", 500, 0.45, 100, 0),
+    ("نسكافيه", "g", 500, 0.80, 100, 0), ("تمر هندي", "g", 1000, 0.25, 200, 0),
+    ("خروب", "g", 500, 0.20, 100, 0), ("مكسرات", "g", 500, 0.60, 100, 0),
+    ("جوز هند", "g", 500, 0.25, 100, 0), ("عرقسوس", "g", 500, 0.15, 100, 0),
+    ("كوب تيك أواي", "pcs", 200, 2.50, 50, 0),
 ]
 
 
@@ -674,8 +717,47 @@ def ensure_stock(c):
     for name, unit, stock, cost, min_stock, spoon in STOCK:
         if name in have:
             continue
-        c.execute("INSERT INTO ingredients(name,unit,stock,cost,min_stock,spoon) VALUES(?,?,?,?,?,?)",
+        c.execute("INSERT INTO ingredients(name,unit,stock,cost,min_stock,spoon,cost_set) VALUES(?,?,?,?,?,?,1)",
                   (name, unit, stock, cost, min_stock, spoon))
+
+
+SPOON_FLAG = "spoon_sugar"      # set once the sugar spoon is corrected, so it never runs again
+
+
+def fix_sugar_spoon(c):
+    """A spoon of sugar is 4 g. A shop seeded before that fix still says 12, and its recipes are in
+    grams, so only the spoon number moves. A value the owner set himself is left alone."""
+    if c.execute("SELECT 1 FROM settings WHERE k=?", (SPOON_FLAG,)).fetchone():
+        return
+    c.execute("UPDATE ingredients SET spoon=4 WHERE name='سكر' AND spoon=12")
+    c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (SPOON_FLAG, "1"))
+
+
+COST_FLAG = "menu_costs"        # set once every drink on the board carries a real cost
+
+
+def install_costs(c):
+    """One time: give every drink on the board a real cost. The dry goods the herbal drinks are made
+    from are added with a purchase price, a stock item the shop already has at zero takes the seed
+    price, and a drink with no recipe gets one. A recipe, or a price the owner set, is never touched."""
+    if c.execute("SELECT 1 FROM settings WHERE k=?", (COST_FLAG,)).fetchone():
+        return
+    ensure_stock(c)
+    c.execute("UPDATE ingredients SET cost_set=0 WHERE cost<=0")     # a zero nobody typed is 'not set'
+    for name, _unit, _stock, cost, _min, _spoon in STOCK:
+        c.execute("UPDATE ingredients SET cost=?, cost_set=1 WHERE name=? AND cost<=0", (cost, name))
+    # the takeaway tea was seeded with a glass cup; a takeaway cup is what it goes out in
+    row = c.execute("SELECT id FROM products WHERE name='شاي تيك أواي'").fetchone()
+    if row:
+        old = {(r["name"], r["qty"]) for r in c.execute(
+            "SELECT i.name,r.qty FROM recipe r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?", (row["id"],))}
+        cup = c.execute("SELECT id FROM ingredients WHERE name='كوب تيك أواي'").fetchone()
+        if old == {("شاي ناشف", 3.0), ("سكر", 12.0), ("كوب ورقي", 1.0)} and cup:
+            c.execute("DELETE FROM recipe WHERE product_id=? AND ingredient_id=(SELECT id FROM ingredients WHERE name='كوب ورقي')", (row["id"],))
+            c.execute("INSERT INTO recipe VALUES(?,?,?)", (row["id"], cup["id"], 1))
+    install_menu(c)                                                  # a drink with no recipe gets one
+    c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (COST_FLAG, "1"))
+    log(c, "system", "install_costs", "the menu carries a real cost")
 
 
 def ensure_add_section(c):
@@ -711,12 +793,16 @@ def product_cost(c, pid):
 def api_products(c, u, d):
     out = []
     for p in c.execute("SELECT * FROM products WHERE active=1 ORDER BY category,sort,name"):
-        rec = [dict(r) for r in c.execute("SELECT r.ingredient_id,r.qty,i.name,i.unit,i.stock,i.cost,i.spoon FROM recipe r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?", (p["id"],))]
+        rec = [dict(r) for r in c.execute("SELECT r.ingredient_id,r.qty,i.name,i.unit,i.stock,i.cost,i.spoon,i.cost_set FROM recipe r JOIN ingredients i ON i.id=r.ingredient_id WHERE r.product_id=?", (p["id"],))]
         can = min([int(r["stock"] // r["qty"]) for r in rec if r["qty"] > 0], default=None)
         item = dict(p, can_make=can)
         if is_mgr(u):
             item["recipe"] = rec
             item["cost"] = sum(r["qty"] * r["cost"] for r in rec)
+            # a drink nothing is behind, or a price nobody has typed yet, has no cost: it is not zero
+            item["cost_known"] = bool([r for r in rec if (r["qty"] or 0) > 0]) and \
+                all(r["cost_set"] for r in rec if (r["qty"] or 0) > 0)
+            item["sold"] = c.execute("SELECT COUNT(*) n FROM sale_items WHERE product_id=?", (p["id"],)).fetchone()["n"]
         out.append(item)
     return out
 
@@ -744,21 +830,39 @@ def api_product_save(c, u, d):
             # sold as it is and nothing picked: its own stock item, under the product's own name
             row = c.execute("SELECT id FROM ingredients WHERE name=?", (name,)).fetchone()
             iid = row["id"] if row else c.execute(
-                "INSERT INTO ingredients(name,unit,cost,min_stock,spoon,stock) VALUES(?,?,?,?,?,0)",
+                "INSERT INTO ingredients(name,unit,cost,min_stock,spoon,cost_set,stock) VALUES(?,?,?,?,?,0,0)",
                 (name, "pcs", 0, 0, 0)).lastrowid
         c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, iid, 1))
+        uc = num(d.get("unit_cost"), 0)          # what he paid for the pack, divided by its size
+        if uc > 0:
+            c.execute("UPDATE ingredients SET cost=?, cost_set=1 WHERE id=?", (uc, iid))
     else:
         for r in d.get("recipe", []):
             if num(r.get("qty")) > 0:
-                c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, int(r["ingredient_id"]), num(r["qty"])))
+                iid = int(r["ingredient_id"])
+                if not c.execute("SELECT id FROM ingredients WHERE id=? AND active=1", (iid,)).fetchone():
+                    raise Err("no_stock_item")      # nothing is built from something that is not on the shelf
+                c.execute("INSERT INTO recipe VALUES(?,?,?)", (pid, iid, num(r["qty"])))
     log(c, u["username"], "product_save", "%s price=%s mode=%s" % (name, d["price"], mode))
     return {"id": pid, "mode": mode}
 
 def api_product_delete(c, u, d):
+    """A product with sales behind it comes off the menu and keeps its history. One with nothing
+    behind it is removed for good. Either way the sales, the reports and the stock stay as they are."""
     need_admin(u)
-    c.execute("UPDATE products SET active=0 WHERE id=?", (int(d["id"]),))
-    log(c, u["username"], "product_delete", str(d["id"]))
-    return {}
+    pid = int(d["id"])
+    p = c.execute("SELECT * FROM products WHERE id=?", (pid,)).fetchone()
+    if not p:
+        raise Err("not_found")
+    sold = c.execute("SELECT COUNT(*) n FROM sale_items WHERE product_id=?", (pid,)).fetchone()["n"]
+    if sold:
+        c.execute("UPDATE products SET active=0 WHERE id=?", (pid,))
+        log(c, u["username"], "product_hide", "%s sold=%d" % (p["name"], sold))
+        return {"hidden": 1, "removed": 0, "sales": sold}
+    c.execute("DELETE FROM recipe WHERE product_id=?", (pid,))
+    c.execute("DELETE FROM products WHERE id=?", (pid,))
+    log(c, u["username"], "product_delete", p["name"])
+    return {"hidden": 0, "removed": 1, "sales": 0}
 
 def api_ingredients(c, u, d):
     rows = [dict(r) for r in c.execute("SELECT * FROM ingredients WHERE active=1 ORDER BY name")]
@@ -781,34 +885,49 @@ def api_ingredient_save(c, u, d):
     name = (d.get("name") or "").strip()
     if not name or d.get("unit") not in ("g", "ml", "pcs"):
         raise Err("bad_input")
-    f = (name, d["unit"], num(d.get("cost")), num(d.get("min_stock")), num(d.get("spoon")))
+    raw = d.get("cost")
+    typed = 1 if str(raw if raw is not None else "").strip() != "" else 0   # an empty cost is 'not set'
+    f = (name, d["unit"], num(raw), num(d.get("min_stock")), num(d.get("spoon")), typed)
     if d.get("id"):
-        c.execute("UPDATE ingredients SET name=?,unit=?,cost=?,min_stock=?,spoon=? WHERE id=?", f + (int(d["id"]),))
+        c.execute("UPDATE ingredients SET name=?,unit=?,cost=?,min_stock=?,spoon=?,cost_set=? WHERE id=?", f + (int(d["id"]),))
     else:
         try:
-            c.execute("INSERT INTO ingredients(name,unit,cost,min_stock,spoon,stock) VALUES(?,?,?,?,?,0)", f)
+            c.execute("INSERT INTO ingredients(name,unit,cost,min_stock,spoon,cost_set,stock) VALUES(?,?,?,?,?,?,0)", f)
         except INTEGRITY:
             raise Err("exists")
     log(c, u["username"], "ingredient_save", name)
     return {}
 
 def api_ingredient_delete(c, u, d):
+    """A stock item taken off the shelf goes out of every recipe that used it. The drinks are not
+    deleted and their other lines stay: they are named back to the owner so he can look at them."""
     need_admin(u)
-    c.execute("UPDATE ingredients SET active=0, name=name||'#'||id WHERE id=?", (int(d["id"]),))
-    c.execute("DELETE FROM recipe WHERE ingredient_id=?", (int(d["id"]),))
-    log(c, u["username"], "ingredient_delete", str(d["id"]))
-    return {}
+    iid = int(d["id"])
+    row = c.execute("SELECT name FROM ingredients WHERE id=?", (iid,)).fetchone()
+    if not row:
+        raise Err("not_found")
+    hit = [r["name"] for r in c.execute(
+        "SELECT DISTINCT p.name FROM recipe r JOIN products p ON p.id=r.product_id WHERE r.ingredient_id=? ORDER BY p.name", (iid,))]
+    c.execute("UPDATE ingredients SET active=0, name=name||'#'||id WHERE id=?", (iid,))
+    c.execute("DELETE FROM recipe WHERE ingredient_id=?", (iid,))
+    log(c, u["username"], "ingredient_delete", "%s drinks=%d" % (row["name"], len(hit)))
+    return {"affected": hit}
 
 # ---------- categories ----------
 def category_names(c):
-    """Every category the owner has, with how many live products use it. Categories that only exist
-    on a product (saved before the table existed, or by an import) are listed too, so nothing hides."""
+    """Every category the owner has, with how many live products use it and how many sales sit
+    behind those products. Categories that only exist on a product (saved before the table existed,
+    or by an import) are listed too, so nothing hides."""
     used = {r["category"]: r["n"] for r in c.execute("SELECT category, COUNT(*) n FROM products WHERE active=1 GROUP BY category")}
-    names = [r["name"] for r in c.execute("SELECT name FROM categories")]
+    sold = {r["category"]: r["n"] for r in c.execute(
+        "SELECT p.category, COUNT(*) n FROM sale_items s JOIN products p ON p.id=s.product_id GROUP BY p.category")}
+    hidden = {r["name"] for r in c.execute("SELECT name FROM categories WHERE hidden=1")}
+    names = [r["name"] for r in c.execute("SELECT name FROM categories WHERE COALESCE(hidden,0)=0")]
     for n in used:
-        if n and n not in names:
+        if n and n not in names and n not in hidden:
             names.append(n)
-    return [{"name": n, "products": used.get(n, 0)} for n in sorted(names, key=lambda x: x.lower())]
+    return [{"name": n, "products": used.get(n, 0), "sales": sold.get(n, 0)}
+            for n in sorted(names, key=lambda x: x.lower())]
 
 
 def api_categories(c, u, d):
@@ -843,15 +962,22 @@ def api_category_save(c, u, d):
 
 
 def api_category_delete(c, u, d):
-    """Only an empty category can go: deleting one that has products would orphan them."""
+    """A category with products or sales behind it comes off the list and leaves them alone. An
+    empty one is removed for good."""
     need_admin(u)
     name = (d.get("name") or "").strip()
+    if not name:
+        raise Err("bad_input")
     n = c.execute("SELECT COUNT(*) FROM products WHERE active=1 AND category=?", (name,)).fetchone()[0]
-    if n:
-        raise Err("category_in_use")
-    c.execute("DELETE FROM categories WHERE name=?", (name,))
-    log(c, u["username"], "category_delete", name)
-    return {"deleted": 1}
+    sold = c.execute("SELECT COUNT(*) FROM sale_items s JOIN products p ON p.id=s.product_id WHERE p.category=?", (name,)).fetchone()[0]
+    if not n and not sold:
+        c.execute("DELETE FROM categories WHERE name=?", (name,))
+        log(c, u["username"], "category_delete", name)
+        return {"removed": 1, "hidden": 0, "products": 0, "sales": 0}
+    c.execute("INSERT OR IGNORE INTO categories(name) VALUES(?)", (name,))
+    c.execute("UPDATE categories SET hidden=1 WHERE name=?", (name,))
+    log(c, u["username"], "category_hide", "%s products=%d sales=%d" % (name, n, sold))
+    return {"removed": 0, "hidden": 1, "products": n, "sales": sold}
 
 
 def api_price_bulk(c, u, d):
@@ -1054,7 +1180,8 @@ def api_stock_in(c, u, d):
     newcost = i["cost"]
     if total > 0:
         newcost = (i["stock"] * i["cost"] + total) / (max(i["stock"], 0) + qty)
-    c.execute("UPDATE ingredients SET stock=stock+?, cost=? WHERE id=?", (qty, newcost, i["id"]))
+    c.execute("UPDATE ingredients SET stock=stock+?, cost=?, cost_set=CASE WHEN ?>0 THEN 1 ELSE cost_set END WHERE id=?",
+              (qty, newcost, total, i["id"]))
     c.execute("INSERT INTO stock_moves(ts,ingredient_id,qty,kind,cost_total,user,note) VALUES(?,?,?,?,?,?,?)", (now(), i["id"], qty, "purchase", total, u["username"], d.get("note", "")))
     log(c, u["username"], "stock_in", "%s +%s cost=%s" % (i["name"], qty, total))
     return {}
@@ -1299,34 +1426,6 @@ def api_settings(c, u, d):
         log(c, u["username"], "settings", json.dumps(d["save"]))
         st = settings(c)
     return st
-
-def snapshot_offer(c):
-    """The shop is empty in this folder while snapshots from an earlier run are sitting in AppData.
-    That is what a second copy of the program, or an unzipped folder, looks like. Name the newest
-    copy and offer it: one click brings the day's sales back."""
-    try:
-        if c.execute("SELECT count(*) FROM sales").fetchone()[0]:
-            return {"offer": False}                      # real work here already: nothing to offer
-        bdir = backup_dir()
-        files = sorted(f for f in os.listdir(bdir) if f.startswith("cafe-") and f.endswith(".db"))
-    except Exception:
-        return {"offer": False}
-    if not files:
-        return {"offer": False}
-    name = files[-1]
-    stamp = name[5:20]                                   # cafe-YYYYMMDD-HHMMSS-ms.db
-    when = stamp
-    if len(stamp) == 15 and stamp[8] == "-":
-        when = "%s-%s-%s %s:%s:%s" % (stamp[0:4], stamp[4:6], stamp[6:8],
-                                      stamp[9:11], stamp[11:13], stamp[13:15])
-    return {"offer": True, "name": name, "count": len(files), "path": bdir, "when": when}
-
-
-def api_restore_offer(c, u, d):
-    """Admin: is there an older copy worth offering, and which one is newest."""
-    need_admin(u)
-    return snapshot_offer(c)
-
 
 def api_sync_status(c, u, d):
     cfg = cafe_sync._cfg(c)
@@ -1859,12 +1958,14 @@ class H(BaseHTTPRequestHandler):
             except OSError:
                 kept = None
             try:
-                os.replace(tmp, DB_PATH)
+                _restore_into(tmp)     # pages go into the live database itself: no file is moved
                 init_db()
-            except Exception:  # the file passed the checks but the program could not use it
+                _discard(tmp)
+            except Exception as e:  # the file passed the checks but the program could not use it
+                restore_error(e)
                 if kept:
                     try:
-                        shutil.copyfile(kept, DB_PATH)
+                        _restore_into(kept)
                         init_db()
                     except Exception:
                         pass
@@ -1874,6 +1975,15 @@ class H(BaseHTTPRequestHandler):
                                        "message_en": "That backup could not be used. The existing data was left as it was."})
         with LOCK, tx() as c:
             log(c, u["username"], "restore", "database replaced from an uploaded backup")
+        try:
+            cafe_sync.full_now()      # a restored shop must push the cloud back into line, not leave old rows
+        except Exception:
+            pass
+        if kept:
+            try:   # mark it handled: kept on disk, but never offered as something to restore again
+                os.replace(kept, kept + ".keep")
+            except OSError:
+                pass
         return self.send(200, {"ok": True})
 
     def do_POST(self):
@@ -1898,17 +2008,6 @@ class H(BaseHTTPRequestHandler):
             return self.send(403, {"error": "license", "reason": LIC.get("reason")})
         if name == "restore":
             return self.restore(raw)
-        if name == "restore_snapshot":
-            try:
-                want = json.loads(raw or b"{}")
-            except ValueError:
-                return self.send(400, {"error": "bad_json"})
-            nm = str(want.get("name") or "")
-            path = os.path.join(backup_dir(), os.path.basename(nm))
-            if not (nm.startswith("cafe-") and nm.endswith(".db")) or not os.path.isfile(path):
-                return self.send(400, {"error": "bad_file", "message": NOT_A_BACKUP})
-            with open(path, "rb") as f:
-                return self.restore(f.read())
         try:
             d = json.loads(raw or b"{}")
         except ValueError:

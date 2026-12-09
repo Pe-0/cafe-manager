@@ -11,7 +11,7 @@ Rules this file follows:
   once a day and on demand, keeps the newest KEEP_SNAPSHOTS locally, and is uploaded to
   Supabase Storage next to a small `backups` row when the bucket exists.
 """
-import hashlib, json, os, random, sqlite3, threading, time, urllib.request, urllib.error
+import base64, hashlib, json, os, random, sqlite3, threading, time, urllib.request, urllib.error
 from datetime import datetime, timezone
 
 DEFAULT_URL = "https://pzdicdxkrfpqsesdqwqw.supabase.co"
@@ -143,6 +143,34 @@ def probe(cfg):
         return False
 
 
+def _ensure_role(cfg, tok, uid):
+    """The dashboard reads who may write from user_roles. Deleting and re-creating an auth account
+    drops that row, and the shop then cannot write at all. Put it back, once, quietly: a missing
+    role row is not worth failing a sync over."""
+    if not uid:
+        return
+    try:
+        rows = _req("GET", cfg["url"] + "/rest/v1/user_roles?select=role&user_id=eq." + uid, cfg["key"], tok)
+    except Exception:
+        return
+    if isinstance(rows, list) and not rows:
+        try:
+            _req("POST", cfg["url"] + "/rest/v1/user_roles", cfg["key"], tok,
+                 [{"user_id": uid, "role": "device"}],
+                 {"Prefer": "return=minimal,resolution=merge-duplicates"})
+        except Exception:
+            pass
+
+
+def _jwt_sub(tok):
+    try:
+        part = tok.split(".")[1]
+        part += "=" * (-len(part) % 4)
+        return json.loads(base64.urlsafe_b64decode(part)).get("sub") or ""
+    except Exception:
+        return ""
+
+
 def _login(cfg):
     if _tok["t"] and time.time() < _tok["exp"] - 120:
         return _tok["t"]
@@ -153,10 +181,35 @@ def _login(cfg):
             raise RuntimeError("AUTH " + str(e))
         raise
     _tok["t"], _tok["exp"] = r["access_token"], time.time() + int(r.get("expires_in", 3600))
+    _ensure_role(cfg, _tok["t"], _jwt_sub(_tok["t"]))
     return _tok["t"]
 
 
 # ---------- what to upload ----------
+def _cloud_ids(base, key, tok, tbl):
+    """Every id the cloud holds for one table, or None when it did not answer with a list. A listing
+    that cannot be trusted must never be turned into deletions."""
+    out, off = [], 0
+    while True:
+        try:
+            page = _req("GET", base + "records?tbl=eq.%s&select=id&order=id&limit=1000&offset=%d" % (tbl, off),
+                        key, tok)
+        except Exception:
+            return None
+        if not isinstance(page, list):
+            return None
+        out += [int(r["id"]) for r in page if isinstance(r, dict) and "id" in r]
+        if len(page) < 1000:
+            return out
+        off += 1000
+
+
+def full_now():
+    """Ask for a full pass now: used after a restore, so the cloud is made to mirror this database."""
+    _LAST_FULL[0] = 0.0
+    poke()
+
+
 def _collect(c, full):
     """Rows that may need uploading, plus the highest id seen per table."""
     rows, top = {}, {}
@@ -211,11 +264,29 @@ def sync_once(connf, lock, version="1", full=False):
             with lock, connf() as c:
                 c.executemany("INSERT OR REPLACE INTO sync_state VALUES(?,?,?)", [(t, n, snap[(t, n)][1]) for t, n in part])
             STATUS["pending"] -= len(part)
+        if full:      # the cloud must hold exactly what this database holds, sales and orders included
+            seen = set(gone)
+            for tbl in TABLES:
+                ids = _cloud_ids(base, cfg["key"], tok, tbl)
+                if ids is None:
+                    continue                     # could not read the cloud: change nothing there
+                for cid in ids:
+                    k = (tbl, cid)
+                    if k not in snap and k not in seen:
+                        seen.add(k)
+                        gone.append(k)
+            STATUS["pending"] = len(todo) + len(gone)
+        by_tbl = {}
         for t, n in gone:
-            _req("DELETE", base + "records?tbl=eq.%s&id=eq.%d" % (t, n), cfg["key"], tok, extra={"Prefer": "return=minimal"})
-            with lock, connf() as c:
-                c.execute("DELETE FROM sync_state WHERE tbl=? AND id=?", (t, n))
-            STATUS["pending"] -= 1
+            by_tbl.setdefault(t, []).append(n)
+        for t, ids in by_tbl.items():
+            for i in range(0, len(ids), 100):        # one request per hundred rows, not one per row
+                part = ids[i:i + 100]
+                _req("DELETE", base + "records?tbl=eq.%s&id=in.(%s)" % (t, ",".join(str(x) for x in part)),
+                     cfg["key"], tok, extra={"Prefer": "return=minimal"})
+                with lock, connf() as c:
+                    c.executemany("DELETE FROM sync_state WHERE tbl=? AND id=?", [(t, n) for n in part])
+                STATUS["pending"] -= len(part)
         patch = {"last_sync": _iso(), "app_version": version, "note": "ok"}  # only columns the existing table already has
         if full:
             patch["last_backup"] = patch["last_sync"]

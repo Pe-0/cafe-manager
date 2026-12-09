@@ -310,31 +310,12 @@ try:
     assert not leftovers(), ("a successful restore left a temp file behind", leftovers())
     print("restore ok, sales rows", len(a("sales")))
 
-    # ---------- the offer shown on an empty shop while older copies exist ----------
-    print("--- restore offer")
-    assert a("restore_offer")=={"offer":False}, "a shop with sales must never be offered a restore"
-    bad=rawcall("restore_snapshot",json.dumps({"name":"../cafe.db"}).encode())
-    assert bad.get("HTTP")==400 and bad.get("error")=="bad_file", bad
-    bdir=tempfile.mkdtemp(prefix="cafe-offer-")
-    os.environ["CAFE_BACKUP_DIR"]=bdir
-    with open(os.path.join(bdir,"cafe-20260101-101010-001.db"),"wb") as f: f.write(good)
-    if os.environ.get("CAFE_API_SUBPROCESS")!="1":
-        import cafe_server as CS
-        class _Empty:
-            """A connection on a shop that has not sold anything yet."""
-            def execute(self, sql, *args):
-                class R:
-                    def fetchone(self): return (0,)
-                return R()
-        off=CS.snapshot_offer(_Empty())
-        assert off.get("offer") is True and off.get("name")=="cafe-20260101-101010-001.db", off
-        assert off.get("when")=="2026-01-01 10:10:10" and off.get("count")==1 and off.get("path")==bdir, off
-        os.environ.pop("CAFE_BACKUP_DIR",None)
-        assert isinstance(CS.snapshot_offer(_Empty()),dict), "no backup folder must not raise"
-        print("offer on an empty shop:", off["when"], off["name"], "| with sales: none | bad name refused")
-    else:
-        os.environ.pop("CAFE_BACKUP_DIR",None)
-        print("offer endpoint checked over HTTP; the empty-shop branch needs in-process mode")
+    # ---------- there is no restore prompt any more ----------
+    print("--- no restore prompt")
+    for gone in ("restore_offer", "restore_snapshot"):
+        r = rawcall(gone, json.dumps({"name": "../cafe.db"}).encode())
+        assert r.get("HTTP") == 404, (gone, r)
+    print("no offer endpoint, no snapshot restore endpoint: both gone")
 
     # ---------- the table floor ----------
     print("--- table floor")

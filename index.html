@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 8px;border-bottom:1p
 input,select{padding:8px;border:1px solid var(--line);border-radius:8px;background:#fff;max-width:100%}
 label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eadfce}.tag.bad{background:#f6d5d0;color:var(--bad)}.tag.ok{background:#d3efdf;color:var(--ok)}
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;background:#eadfce}.tag.warn{background:#fbe6c3;color:#8a5a00}.tag.bad{background:#f6d5d0;color:var(--bad)}.tag.ok{background:#d3efdf;color:var(--ok)}
 .modal{position:fixed;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;z-index:20;padding:10px}
 .modal>div{background:#fff;border-radius:14px;padding:18px;max-width:640px;width:100%;max-height:92vh;overflow:auto}
 .login{max-width:340px;margin:12vh auto}.err{color:var(--bad);min-height:20px}
@@ -176,7 +176,7 @@ void:"إلغاء الفاتورة",voided:"ملغاة",time:"الوقت",cashier
 action:"الحدث",detail:"التفاصيل",start:"البداية",end:"النهاية",duration:"المدة",open:"مفتوح الآن",actions:"عدد العمليات",min_u:"د",hr:"س",cafe_name:"اسم الكافيه",currency:"العملة",tax_pct:"الضريبة %",lang:"اللغة",
 backup:"نسخة احتياطية",export:"تصدير CSV",saved:"تم الحفظ",exists:"موجود بالفعل",forbidden:"غير مسموح",bad_input:"بيانات غير صحيحة",bad_password:"كلمة المرور غير صحيحة أو أقل من 6 حروف",last_admin:"لا يمكن إزالة آخر مدير",
 default_warn:"كلمات المرور الافتراضية لسه شغالة. غيّرها من الإعدادات > تغيير كلمة المرور.",confirm:"متأكد؟",yield:"الكمية دي تعمل",per:"لكل",none:"لا يوجد",low_items:"أصناف ناقصة",daily:"المبيعات اليومية",
-newitem:"صنف جديد",newprod:"منتج جديد",how_counted:"المنتج بيتحسب في المخزن إزاي؟",sold_as_is:"بيتباع زي ما هو",sold_as_is_help:"زي الكانز والحاجات الجاهزة. كل بيعة بتنقص واحد من المخزن.",made_from:"بيتعمل من مكونات",made_from_help:"زي القهوة والشاي. المقادير بتنقص من المخزن.",stock_item:"بيتنقص من أنهي صنف في المخزن؟",new_stock_item:"صنف جديد في المخزن بنفس اسم المنتج",in_stock_now:"المتاح",one_per_sale:"كل بيعة بتنقص 1 من الصنف ده. مش محتاج تعمل حاجة تانية.",add_here_help:"أي منتج بتضيفه من هنا بيتحسب في المخزن أوتوماتيك.",add_here_empty:"مفيش منتجات في القسم ده لسه. اضغط «منتج جديد».",by_user:"حسب الكاشير",moves:"حركة المخزن",kind:"النوع",purchase:"شراء",sale:"بيع",adjust:"تسوية",addline:"إضافة مكوّن",kg:"كجم",g:"جم",l:"لتر",ml:"مل",pcs:"قطعة",
+newitem:"صنف جديد",newprod:"منتج جديد",how_counted:"المنتج بيتحسب في المخزن إزاي؟",sold_as_is:"بيتباع زي ما هو",sold_as_is_help:"زي الكانز والحاجات الجاهزة. كل بيعة بتنقص واحد من المخزن.",made_from:"بيتعمل من مكونات",made_from_help:"زي القهوة والشاي. المقادير بتنقص من المخزن.",stock_item:"بيتنقص من أنهي صنف في المخزن؟",pack_size:"العدد في الكرتونة",pack_price:"سعر الكرتونة",unit_cost:"تكلفة الوحدة",profit_unit:"الربح للوحدة",pack_help:"اكتب العدد وسعر الكرتونة، والتكلفة بتتحسب لوحدها.",cost_unknown:"غير محدد",needs_cost:"محتاج تكلفة",needs_cost_help:"منتجات لسه من غير تكلفة:",cup_cost:"تكلفة الكوب",makes:"يكفي",del_prod_keep:"المنتج ده عليه {n} بيعة. لو حذفته هيتشال من المنيو، وتاريخ المبيعات بتاعه هيفضل زي ما هو. تحذف؟",del_prod_gone:"مفيش مبيعات على المنتج ده. لو حذفته هيتشال خالص ومش هيرجع. تحذف؟",del_cat_keep:"القسم ده لسه فيه {p} منتج و{s} بيعة. لو حذفته هيتشال من قايمة الأقسام بس، والمنتجات وتاريخها هيفضل زي ما هو. تحذف؟",del_cat_gone:"القسم ده فاضي. لو حذفته هيتشال خالص. تحذف؟",no_stock_item:"الصنف ده مش في المخزن. ضيفه في المخزن الأول.",ing_del_affect:"الصنف ده كان داخل في {n} منتج: {list}. شيلته من وصفاتهم، والمنتجات دي بقت محتاجة تكلفة.",new_stock_item:"صنف جديد في المخزن بنفس اسم المنتج",in_stock_now:"المتاح",one_per_sale:"كل بيعة بتنقص 1 من الصنف ده. مش محتاج تعمل حاجة تانية.",add_here_help:"أي منتج بتضيفه من هنا بيتحسب في المخزن أوتوماتيك.",add_here_empty:"مفيش منتجات في القسم ده لسه. اضغط «منتج جديد».",by_user:"حسب الكاشير",moves:"حركة المخزن",kind:"النوع",purchase:"شراء",sale:"بيع",adjust:"تسوية",addline:"إضافة مكوّن",kg:"كجم",g:"جم",l:"لتر",ml:"مل",pcs:"قطعة",
 cost_total:"إجمالي المبلغ المدفوع",expcat:"البند",amount:"المبلغ",users:"المستخدمين",shifts:"ورديات الدخول",newuser:"مستخدم جديد",sales_count:"مبيعات",cost_unit:"تكلفة الوحدة",est:"التقديرات",dinein:"داخل الكافيه",takeaway:"تيك أواي",drawer:"الدرج",drawer_open:"رصيد البداية",drawer_close:"الجرد عند الإغلاق",expected:"المتوقع",diff:"الفرق",cash_sales:"مبيعات كاش"},
 en:{app:"Cafe Manager",login:"Sign in",user:"Username",pass:"Password",enter:"Sign in",bad_login:"Wrong username or password",too_many:"Too many attempts, wait a minute",
 pos:"Cashier",dash:"Manager",products:"Products & recipes",stock:"Stock",sales:"Sales",expenses:"Expenses",staff:"Staff",log:"Activity log",settings:"Settings",out:"Sign out",
@@ -190,7 +190,7 @@ void:"Void sale",voided:"Void",time:"Time",cashier:"Cashier",role:"Role",admin:"
 action:"Action",detail:"Details",start:"Start",end:"End",duration:"Duration",open:"Open now",actions:"Actions",min_u:"min",hr:"h",cafe_name:"Cafe name",currency:"Currency",tax_pct:"Tax %",lang:"Language",
 backup:"Backup",export:"Export CSV",saved:"Saved",exists:"Already exists",forbidden:"Not allowed",bad_input:"Invalid input",bad_password:"Wrong password or shorter than 6 characters",last_admin:"Cannot remove the last manager",
 default_warn:"Default passwords are still active. Change them in Settings > Change password.",confirm:"Are you sure?",yield:"This stock makes",per:"per",none:"None",low_items:"Low items",daily:"Daily sales",
-newitem:"New item",newprod:"New product",how_counted:"How is it counted in stock?",sold_as_is:"Sold as it is",sold_as_is_help:"Like cans and ready items. Every sale takes one off the shelf.",made_from:"Made from ingredients",made_from_help:"Like coffee and tea. The ingredients come off the shelf.",stock_item:"Which stock item comes off the shelf?",new_stock_item:"A new stock item with the product's name",in_stock_now:"in stock",one_per_sale:"Every sale takes one off it. Nothing else to set up.",add_here_help:"Anything you add here is counted in stock automatically.",add_here_empty:"Nothing in this section yet. Tap \"New product\".",by_user:"By cashier",moves:"Stock movements",kind:"Type",purchase:"Purchase",sale:"Sale",adjust:"Adjust",addline:"Add ingredient",kg:"kg",g:"g",l:"litre",ml:"ml",pcs:"pcs",
+newitem:"New item",newprod:"New product",how_counted:"How is it counted in stock?",sold_as_is:"Sold as it is",sold_as_is_help:"Like cans and ready items. Every sale takes one off the shelf.",made_from:"Made from ingredients",made_from_help:"Like coffee and tea. The ingredients come off the shelf.",stock_item:"Which stock item comes off the shelf?",pack_size:"Pack size",pack_price:"Pack price",unit_cost:"Unit cost",profit_unit:"Profit per unit",pack_help:"Type the pack size and its price; the unit cost is worked out for you.",cost_unknown:"Not set",needs_cost:"Needs a cost",needs_cost_help:"Products with no cost yet:",cup_cost:"Cost per cup",makes:"makes",del_prod_keep:"This product has {n} sales. Deleting it takes it off the menu and keeps its sales history exactly as it is. Delete?",del_prod_gone:"Nothing has been sold of this product. Deleting it removes it for good. Delete?",del_cat_keep:"This category still has {p} products and {s} sales. Deleting it takes it off the category list only; the products and their history stay. Delete?",del_cat_gone:"This category is empty. Deleting it removes it for good. Delete?",no_stock_item:"That item is not in stock. Add it in المخزن first.",ing_del_affect:"This item was in {n} products: {list}. Its line is out of their recipes now, and those products need a cost.",new_stock_item:"A new stock item with the product's name",in_stock_now:"in stock",one_per_sale:"Every sale takes one off it. Nothing else to set up.",add_here_help:"Anything you add here is counted in stock automatically.",add_here_empty:"Nothing in this section yet. Tap \"New product\".",by_user:"By cashier",moves:"Stock movements",kind:"Type",purchase:"Purchase",sale:"Sale",adjust:"Adjust",addline:"Add ingredient",kg:"kg",g:"g",l:"litre",ml:"ml",pcs:"pcs",
 cost_total:"Total amount paid",expcat:"Category",amount:"Amount",users:"Users",shifts:"Sign-in sessions",newuser:"New user",sales_count:"Sales",cost_unit:"Unit cost",est:"Estimates",dinein:"Dine-in",takeaway:"Takeaway",drawer:"Drawer",drawer_open:"Opening cash",drawer_close:"Closing count",expected:"Expected",diff:"Difference",cash_sales:"Cash sales"}};
 let S={user:null,cfg:{cafe_name:"Cafe",currency:"EGP",lang:"ar"},tab:"pos",cart:[],lang:localStorage.lang||"ar"};
 Object.assign(TX.ar,{table:"ترابيزة",order_no:"أوردر",waiting:"الانتظار",new_order:"طلب جديد",no_orders:"مفيش أوردرات في الانتظار",edit:"تعديل",print:"طباعة",note:"ملاحظة",
@@ -266,27 +266,7 @@ function render(){S.gen=(S.gen||0)+1;document.title=(S.cfg.cafe_name||"Cafe")+" 
  $("#app").innerHTML=`<header class="noprint"><h1>☕ ${E(S.cfg.cafe_name)}</h1><nav>${tabs.map(x=>`<button class="${S.tab===x?"on":""}" onclick="S.tab='${x}';render()">${t(x)}</button>`).join("")}</nav><span class="pill" id="pill"></span><span>${E(S.user.name)} (${t(S.user.role)})</span><button class="hb" onclick="setLang(S.lang==='ar'?'en':'ar')">${S.lang==="ar"?"EN":"عربي"}</button><button class="hb" onclick="logout()">${t("out")}</button></header><main id="main"></main>`;
  pillTick();
  if(S.user.pw_default){if(!document.querySelector("#fpm"))forcePasswordChange();return}
- V[S.tab]();pillTick();offerTick()}
-
-async function offerTick(){
- if(!S.user||!isMgr())return;
- if(S.offer===undefined){                       /* asked once, then reused, so the banner does not blink on every redraw */
-  const G=S.gen;let got;try{got=await api("restore_offer")}catch(e){return}
-  if(G!==S.gen)return;S.offer=got&&got.offer?got:false}
- if(!S.offer)return;
- const o=S.offer;
- const main=document.querySelector("#main");const app=document.querySelector("#app");
- if(!main||!app||document.querySelector("#offb"))return;
- const ar=S.lang!=="en";
- const d=document.createElement("div");d.id="offb";d.className="card";d.style.border="2px solid #b3261e";
- d.innerHTML=`<p style="margin:0 0 6px"><b>${ar?"فيه نسخة احتياطية من":"There is a backup from"} ${E(o.when)}</b> · ${ar?"عدد النسخ":"copies"}: ${o.count}</p><p class="mut" style="margin:0 0 8px;word-break:break-all">${E(o.path)}</p><p style="margin:0 0 10px">${ar?"المحل فاضي في الفولدر ده. لو ده نفس المحل، اضغط استعادة وبيانات الشغل القديم هترجع.":"This shop is empty in this folder. If this is the same shop, restore the newest copy and the old work comes back."}</p><button class="btn" id="offgo">${ar?"استعادة النسخة":"Restore this copy"}</button>`;
- app.insertBefore(d,main);          /* outside #main: a dashboard refresh must not wipe it */
- document.querySelector("#offgo").onclick=async()=>{
-  const b=document.querySelector("#offgo");b.disabled=true;b.textContent=ar?"بيستعيد...":"Restoring...";
-  try{await api("restore_snapshot",{name:o.name});S.offer=false;location.reload()}
-  catch(e){b.disabled=false;b.textContent=ar?"استعادة النسخة":"Restore this copy";d.insertAdjacentHTML("beforeend",`<p class="bad" style="margin:8px 0 0">${E(errmsg(e))}</p>`)}
- };
-}
+ V[S.tab]();pillTick()}
 
 async function pillTick(){
  if(!S.user)return;
@@ -774,14 +754,47 @@ async function quickIn(id){const i=(S.ing||[]).find(x=>x.id===id);if(!i)return;
  const el=$("#qi"+id),us=$("#qu"+id);const v=+el.value;if(!(v>0)){toast(t("qty"));el.focus();return}
  try{await api("stock_in",{ingredient_id:id,qty:v*F[us.value],cost_total:0,note:t("quick_in")});toast(t("saved"));V.stock()}catch(e){toast(errmsg(e))}}
 
-function ingForm(id){const i=S.ing.find(x=>x.id===id)||{name:"",unit:"g",cost:0,min_stock:0,spoon:0};
- const m=modal(`<h3>${i.id?t("edit"):t("newitem")}</h3><label>${t("name")}</label><input id="f1" value="${E(i.name)}" style="width:100%"><div class="row"><div><label>${t("unit")}</label><select id="f2"><option value="g" ${i.unit==="g"?"selected":""}>${t("g")} (${t("kg")})</option><option value="ml" ${i.unit==="ml"?"selected":""}>${t("ml")} (${t("l")})</option><option value="pcs" ${i.unit==="pcs"?"selected":""}>${t("pcs")}</option></select></div><div><label>${t("cost_unit")} (/${t("g")}, /${t("ml")}, /${t("pcs")})</label><input id="f3" type="number" step="any" value="${i.cost}"></div></div><div class="row"><div><label>${t("min")} (${t("g")}/${t("ml")}/${t("pcs")})</label><input id="f4" type="number" value="${i.min_stock}"></div><div><label>${t("spoon")} (${t("g")}/${t("ml")})</label><input id="f5" type="number" step="any" value="${i.spoon}"></div></div><p class="row"><button class="btn" id="ok">${t("save")}</button>${i.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+function ingForm(id){const i=S.ing.find(x=>x.id===id)||{name:"",unit:"pcs",cost:0,min_stock:0,spoon:0};
+ const m=modal(`<h3>${i.id?t("edit"):t("newitem")}</h3><label>${t("name")}</label><input id="f1" value="${E(i.name)}" style="width:100%"><div class="row"><div><label>${t("unit")}</label><select id="f2"><option value="g" ${i.unit==="g"?"selected":""}>${t("g")} (${t("kg")})</option><option value="ml" ${i.unit==="ml"?"selected":""}>${t("ml")} (${t("l")})</option><option value="pcs" ${i.unit==="pcs"?"selected":""}>${t("pcs")}</option></select></div><div><label>${t("cost_unit")} (/${t("g")}, /${t("ml")}, /${t("pcs")})</label><input id="f3" type="number" step="any" value="${i.cost}"></div></div>${packHTML()}<div id="sp" class="mut" style="margin:6px 0 0;font-size:12.5px;line-height:1.7"></div><div class="row"><div><label>${t("min")} (${t("g")}/${t("ml")}/${t("pcs")})</label><input id="f4" type="number" value="${i.min_stock}"></div><div><label>${t("spoon")} (${t("g")}/${t("ml")})</label><input id="f5" type="number" step="any" value="${i.spoon}"></div></div><p class="row"><button class="btn" id="ok">${t("save")}</button>${i.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ /* What a kilo makes: the spoons in it, what a spoon costs, and what a cup of each drink costs from it. */
+ const paintSpoons=()=>{const el=m.querySelector("#sp");if(!el)return;
+  const unit=m.querySelector("#f2").value,sp=+m.querySelector("#f5").value;
+  const n=+m.querySelector("#pks").value,pv=m.querySelector("#pkp").value;
+  const uc=(n>0&&pv!==""&&+pv>=0)?Math.round(+pv/n*10000)/10000:null;
+  const rows=[];
+  if(unit==="g"&&sp>0&&uc!=null){
+   const packName=n===1000?t("kg"):fnum(n)+" "+t("g");
+   rows.push(`${packName} = <b>${fnum(n)}</b> ${t("g")} = <b>${fnum(n/sp)}</b> ${t("spoons")}`);
+   rows.push(`${t("spoon")} = <b>${fnum(sp)}</b> ${t("g")} = <b>${money(sp*uc)}</b>`);
+   (i.yield||[]).forEach(y=>{if(!(y.per>0))return;
+    rows.push(`${E(y.product)}: <b>${fnum(y.per/sp)}</b> ${t("spoons")} (${fnum(y.per)} ${t("g")}) = <b>${money(y.per*uc)}</b> · ${packName} ${t("makes")} <b>${Math.floor(n/y.per)}</b> ${t("cups")}`)})}
+  el.innerHTML=rows.join("<br>")};
+ bindPack(m,u=>{if(u!=null)m.querySelector("#f3").value=u;paintSpoons()});
+ m.querySelector("#f5").oninput=paintSpoons;
+ m.querySelector("#f2").onchange=paintSpoons;
+ paintSpoons();
  m.querySelector("#ok").onclick=async()=>{try{await api("ingredient_save",{id:i.id,name:$("#f1").value,unit:$("#f2").value,cost:$("#f3").value,min_stock:$("#f4").value,spoon:$("#f5").value});m.close();V.stock()}catch(e){toast(errmsg(e))}};
- const d=m.querySelector("#dl");if(d)d.onclick=async()=>{if(confirm(t("confirm"))){await api("ingredient_delete",{id:i.id});m.close();V.stock()}}}
+ const d=m.querySelector("#dl");if(d)d.onclick=async()=>{if(!confirm(t("confirm")))return;
+  try{const r=await api("ingredient_delete",{id:i.id});m.close();S.ing=null;V.stock();
+   if((r.affected||[]).length)alert(t("ing_del_affect").replace("{n}",r.affected.length).replace("{list}",r.affected.join("، ")))}catch(e){toast(errmsg(e))}}}
+/* He knows what a carton costs; the app knows what one piece costs. Same block in every stock form. */
+const packHTML=()=>`<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:6px">
+ <div style="flex:1;min-width:110px"><label>${t("pack_size")}</label><input id="pks" type="number" step="any" min="0" placeholder="24" style="width:100%"></div>
+ <div style="flex:1;min-width:110px"><label>${t("pack_price")}</label><input id="pkp" type="number" step="any" min="0" placeholder="120" style="width:100%"></div>
+ <div style="flex:1;min-width:110px"><label>${t("unit_cost")}</label><input id="pku" readonly style="width:100%"></div></div>
+ <p class="mut" style="font-size:12px;margin:4px 0 0">${t("pack_help")}</p>`;
+function bindPack(root,onCalc){
+ const s=root.querySelector("#pks"),p=root.querySelector("#pkp"),o=root.querySelector("#pku");
+ if(!s||!p||!o)return()=>null;
+ const calc=()=>{const n=+s.value,v=+p.value;let u=null;
+  if(n>0&&p.value!==""&&v>=0){u=Math.round(v/n*10000)/10000;o.value=fnum(u)}else o.value="";
+  if(onCalc)onCalc(u);return u};
+ s.oninput=calc;p.oninput=calc;return calc}
 function unitOpts(u){return(u==="g"?["kg","g"]:u==="ml"?["l","ml"]:["pcs"]).map(x=>`<option value="${x}">${t(x)}</option>`).join("")}
 const F={kg:1000,g:1,l:1000,ml:1,pcs:1};
 function recvForm(id){const i=S.ing.find(x=>x.id===id),adm=isMgr();
- const m=modal(`<h3>${t("receive")}: ${E(i.name)}</h3><div class="row"><input id="a" type="number" step="any" placeholder="${t("qty")}"><select id="u">${unitOpts(i.unit)}</select></div>${adm?`<label>${t("cost_total")}</label><input id="c" type="number" step="any">`:""}<label>${t("note")}</label><input id="n" style="width:100%"><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ const m=modal(`<h3>${t("receive")}: ${E(i.name)}</h3><div class="row"><input id="a" type="number" step="any" placeholder="${t("qty")}"><select id="u">${unitOpts(i.unit)}</select></div>${adm?packHTML():""}${adm?`<label>${t("cost_total")}</label><input id="c" type="number" step="any">`:""}<label>${t("note")}</label><input id="n" style="width:100%"><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ if(adm)bindPack(m,u=>{if(u==null)return;m.querySelector("#a").value=+m.querySelector("#pks").value;m.querySelector("#u").value=i.unit;m.querySelector("#c").value=+m.querySelector("#pkp").value});
  m.querySelector("#ok").onclick=async()=>{try{await api("stock_in",{ingredient_id:id,qty:(+$("#a").value)*F[$("#u").value],cost_total:adm?$("#c").value:0,note:$("#n").value});m.close();V.stock()}catch(e){toast(errmsg(e))}}}
 function wasteForm(id){const i=S.ing.find(x=>x.id===id);
  const m=modal(`<h3>${t("waste")}: ${E(i.name)}</h3><div class="row"><input id="a" type="number" step="any" placeholder="${t("qty")}"><select id="u">${unitOpts(i.unit)}</select></div><label>${t("kind")}</label><select id="k"><option value="waste">${t("waste")}</option><option value="adjust">${t("adjust")}</option></select><label>${t("note")}</label><input id="n" style="width:100%"><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
@@ -803,17 +816,31 @@ V.products=async()=>{const G=S.gen;const p=await api("products");S.prods=p;S.ing
 function prodRows(){const q=(S.pq||"").trim().toLowerCase();
  const all=S.prods||[];const list=all.filter(x=>!q||String(x.name).toLowerCase().includes(q)||String(x.category||"").toLowerCase().includes(q));
  const T=$("#ptbl");if(!T)return;
- T.innerHTML=`<table><tr><th>${t("name")}</th><th>${t("category")}</th><th>${t("price")}</th><th>${t("cost")}</th><th>${t("profit")}</th><th>${t("recipe")}</th><th></th></tr>
- ${list.map(x=>`<tr><td><b>${E(x.name)}</b></td><td>${E(x.category)}</td><td>${money(x.price)}</td><td>${money(x.cost)}</td><td class="${x.price-x.cost<0?"neg":"pos-v"}">${money(x.price-x.cost)} (${x.price?Math.round((x.price-x.cost)/x.price*100):0}%)</td><td class="mut">${x.mode==="unit"?`<span class="tag ok">${t("sold_as_is")}</span> ${E((x.recipe[0]||{}).name||"")}`:x.recipe.map(r=>E(r.name)+" "+fnum(r.qty)+(r.spoon?` (${fnum(r.qty/r.spoon)} ${t("spoons")})`:"")).join(" · ")}</td><td><button class="btn sm sec" onclick="prodForm(${x.id})">${t("edit")}</button></td></tr>`).join("")||`<tr><td class="mut" colspan="7">${t("none_found")}</td></tr>`}</table>
+ const noCost=list.filter(x=>x.cost_known===false).length;
+ T.innerHTML=`${noCost?`<p style="margin:0 0 8px"><span class="tag warn">${t("needs_cost")}</span> <span class="mut">${t("needs_cost_help")} <b>${noCost}</b></span></p>`:""}
+ <table><tr><th>${t("name")}</th><th>${t("category")}</th><th>${t("price")}</th><th>${t("cost")}</th><th>${t("profit")}</th><th>${t("recipe")}</th><th></th></tr>
+ ${list.map(x=>`<tr><td><b>${E(x.name)}</b></td><td>${E(x.category)}</td><td>${money(x.price)}</td><td>${costCell(x)}</td><td>${profitCell(x)}</td><td class="mut">${recipeCell(x)}</td><td><button class="btn sm sec" onclick="prodForm(${x.id})">${t("edit")}</button></td></tr>`).join("")||`<tr><td class="mut" colspan="7">${t("none_found")}</td></tr>`}</table>
  <p class="mut" style="margin:6px 0 0">${list.length} / ${all.length}</p>`}
+/* Nothing behind a drink and no price typed is not a cost of zero: say so, and never claim a profit. */
+/* Where a save came from is where he stays: the products screen, or the order he was building. */
+function back(){if(S.tab==="products"){S.prods=null;V.products()}else buildView()}
+function costCell(x){return x.cost_known===false?`<span class="mut">${t("cost_unknown")}</span>`:money(x.cost)}
+function profitCell(x){if(x.cost_known===false)return `<span class="tag warn">${t("needs_cost")}</span>`;
+ const prof=x.price-(x.cost||0);const pct=x.price?Math.round(prof/x.price*100):0;
+ return `<span class="${prof<0?"neg":"pos-v"}">${money(prof)} (${pct}%)</span>`}
+function recipeCell(x){
+ return x.mode==="unit"?`<span class="tag ok">${t("sold_as_is")}</span> ${E((x.recipe[0]||{}).name||"")}`
+  :x.recipe.map(r=>E(r.name)+" "+fnum(r.qty)+(r.spoon?` (${fnum(r.qty/r.spoon)} ${t("spoons")})`:"")).join(" · ")}
 function catForm(){
  const m=modal(`<h3>${t("cats")}</h3><div id="cl"></div><label>${t("cat_new")}</label><div class="row"><input id="cn" style="flex:1;margin:0"><button class="btn" id="cadd">${t("cat_add")}</button></div><p class="row" style="margin-top:10px"><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></p>`);
  const draw=async()=>{const cs=await api("categories");S.cats=cs;
-  m.querySelector("#cl").innerHTML=`<table><tr><th>${t("category")}</th><th>${t("cat_items")}</th><th></th></tr>${cs.map((c,k)=>`<tr><td><input id="cr${k}" value="${E(c.name)}" style="margin:0;width:100%"></td><td>${c.products}</td><td style="white-space:nowrap"><button class="btn sm sec" data-ren="${k}">${t("rename")}</button> ${c.products?`<button class="btn sm sec" disabled title="${t("cat_in_use")}">${t("del")}</button>`:`<button class="btn sm bad" data-del="${k}">${t("del")}</button>`}</td></tr>`).join("")||`<tr><td class="mut" colspan="3">${t("none_found")}</td></tr>`}</table>`;
+  m.querySelector("#cl").innerHTML=`<table><tr><th>${t("category")}</th><th>${t("cat_items")}</th><th></th></tr>${cs.map((c,k)=>`<tr><td><input id="cr${k}" value="${E(c.name)}" style="margin:0;width:100%"></td><td>${c.products}</td><td style="white-space:nowrap"><button class="btn sm sec" data-ren="${k}">${t("rename")}</button> <button class="btn sm bad" data-del="${k}">${t("del")}</button></td></tr>`).join("")||`<tr><td class="mut" colspan="3">${t("none_found")}</td></tr>`}</table>`;
   m.querySelectorAll("[data-ren]").forEach(b=>b.onclick=async()=>{const k=b.dataset.ren;const old=cs[k].name;const nv=m.querySelector("#cr"+k).value.trim();
    if(!nv||nv===old)return;try{await api("category_save",{old:old,name:nv});toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}});
-  m.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const nm=cs[b.dataset.del].name;if(!confirm(t("confirm")))return;
-   try{await api("category_delete",{name:nm});toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}})};
+  m.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const c0=cs[b.dataset.del];
+   const msg=(c0.products||c0.sales)?t("del_cat_keep").replace("{p}",c0.products||0).replace("{s}",c0.sales||0):t("del_cat_gone");
+   if(!confirm(msg))return;
+   try{await api("category_delete",{name:c0.name});toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}})};
  draw();
  m.querySelector("#cadd").onclick=async()=>{const el=m.querySelector("#cn");try{await api("category_save",{name:el.value});el.value="";toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}}}
 function bulkForm(){
@@ -848,6 +875,7 @@ async function prodForm(id){
  let rec=p.recipe.map(r=>({ingredient_id:r.ingredient_id,qty:r.qty}));
  let mode=p.id?(p.mode==="unit"?"unit":"recipe"):"unit";       /* a new product starts on the simple answer */
  let unitId=(p.mode==="unit"&&p.recipe[0])?p.recipe[0].ingredient_id:0;
+ let packCost=()=>null;let refresh=()=>{};
  const m=modal(`<h3>${p.id?t("edit"):t("newprod")}</h3>
   <div class="row" style="flex-wrap:wrap">
    <div style="flex:1;min-width:150px"><label>${t("name")}</label><input id="f1" value="${E(p.name)}" style="width:100%"></div>
@@ -859,7 +887,8 @@ async function prodForm(id){
    <button type="button" class="btn pick" id="pr" style="flex:1"><b>${t("made_from")}</b><small>${t("made_from_help")}</small></button></div>
   <div id="pbody" style="margin-top:10px"></div>
   <p class="row" style="margin-top:14px"><button class="btn" id="ok">${t("save")}</button>${p.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
- const drawRec=()=>{m.querySelector("#rl").innerHTML=rec.map((r,i)=>{const g=ing.find(x=>x.id===r.ingredient_id)||ing[0];return`<div class="row" style="margin-bottom:6px"><select data-i="${i}" class="si">${ing.map(x=>`<option value="${x.id}" ${x.id===g.id?"selected":""}>${E(x.name)}</option>`).join("")}</select><input type="number" step="any" min="0" value="${r.qty}" data-i="${i}" class="qi" style="width:80px"> <span>${g.unit}</span>${g.spoon?`<input type="number" step="any" min="0" value="${r.qty?+(r.qty/g.spoon).toFixed(2):""}" data-i="${i}" class="sp" style="width:70px"> <span>${t("spoons")}</span>`:""}<button class="btn sm bad" data-i="${i}" class="rm">✕</button></div>`}).join("");
+ const drawRec=()=>{m.querySelector("#rl").innerHTML=rec.map((r,i)=>{const g=ing.find(x=>x.id===r.ingredient_id)||ing[0];return`<div class="row" style="margin-bottom:6px"><select data-i="${i}" class="si">${ing.map(x=>`<option value="${x.id}" ${x.id===g.id?"selected":""}>${E(x.name)}</option>`).join("")}</select><input type="number" step="any" min="0" value="${r.qty}" data-i="${i}" class="qi" style="width:80px"> <span>${g.unit}</span>${g.spoon?`<input type="number" step="any" min="0" value="${r.qty?+(r.qty/g.spoon).toFixed(2):""}" data-i="${i}" class="sp" style="width:70px"> <span>${t("spoons")}</span>`:""}<span class="mut" style="min-width:70px">${g.cost_set===0?`<span class="mut">${t("cost_unknown")}</span>`:money((+r.qty||0)*(g.cost||0))}</span> <button class="btn sm bad" data-i="${i}" class="rm">✕</button></div>`}).join("");
+  if(refresh)refresh();
   m.querySelectorAll(".si").forEach(e=>e.onchange=()=>{rec[e.dataset.i].ingredient_id=+e.value;drawRec()});
   m.querySelectorAll(".qi").forEach(e=>e.onchange=()=>{rec[e.dataset.i].qty=+e.value;drawRec()});
   m.querySelectorAll(".sp").forEach(e=>e.onchange=()=>{const g=ing.find(x=>x.id===rec[e.dataset.i].ingredient_id);rec[e.dataset.i].qty=+e.value*g.spoon;drawRec()});
@@ -870,23 +899,44 @@ async function prodForm(id){
   const B=m.querySelector("#pbody");
   if(mode==="unit"){
    B.innerHTML=`<label>${t("stock_item")}</label><select id="ui"><option value="0" ${unitId?"":"selected"}>+ ${t("new_stock_item")}</option>${ing.map(x=>`<option value="${x.id}" ${x.id===unitId?"selected":""}>${E(x.name)} (${t("in_stock_now")}: ${stk(x.stock,x.unit)})</option>`).join("")}</select>
-    <p class="mut" style="margin:8px 0 0;font-size:12.5px">${t("one_per_sale")}</p>`;
-   B.querySelector("#ui").onchange=e=>{unitId=+e.target.value};
+    ${packHTML()}
+    <p class="mut" style="margin:8px 0 0;font-size:12.5px">${t("one_per_sale")}</p>
+    <p id="pm" style="margin:8px 0 0;font-size:13px"></p>`;
+   const draw=()=>{const pr=+m.querySelector("#f3").value||0;const pc=packCost();
+    const it=ing.find(x=>x.id===unitId);const cst=pc!=null?pc:(it?+it.cost:0);
+    if(pc==null&&it&&it.cost_set===0){B.querySelector("#pm").innerHTML=`${t("unit_cost")}: <b class="mut">${t("cost_unknown")}</b> · ${t("profit_unit")}: <b class="mut">—</b>`;return}
+    const prof=pr-cst;const pct=pr?Math.round(prof/pr*100):0;
+    B.querySelector("#pm").innerHTML=`${t("unit_cost")}: <b>${money(cst)}</b> · ${t("profit_unit")}: <b class="${prof<0?"neg":"pos-v"}">${money(prof)} (${pct}%)</b>`};
+   packCost=()=>{const n=+B.querySelector("#pks").value,v=+B.querySelector("#pkp").value;
+    return (n>0&&B.querySelector("#pkp").value!==""&&v>=0)?Math.round(v/n*10000)/10000:null};
+   bindPack(B,()=>draw());
+   B.querySelector("#ui").onchange=e=>{unitId=+e.target.value;draw()};
+   refresh=draw;draw();
   }else{
-   B.innerHTML=`<label>${t("recipe")}</label><div id="rl"></div><p><button class="btn sec sm" id="al">+ ${t("addline")}</button></p>`;
-   drawRec();
+   packCost=()=>null;refresh=()=>{};
+   B.innerHTML=`<label>${t("recipe")}</label><div id="rl"></div><p><button class="btn sec sm" id="al">+ ${t("addline")}</button></p><p id="pt" style="margin:8px 0 0;font-size:13px"></p>`;
+   const paintTotal=()=>{const pr=+m.querySelector("#f3").value||0;const el=B.querySelector("#pt");if(!el)return;
+    const known=rec.length>0&&rec.every(r=>{const g=ing.find(x=>x.id===r.ingredient_id);return g&&g.cost_set!==0});
+    const cst=rec.reduce((a,r)=>{const g=ing.find(x=>x.id===r.ingredient_id);return a+(g?+(g.cost||0):0)*(+r.qty||0)},0);
+    if(!known){el.innerHTML=`${t("cup_cost")}: <b class="mut">${t("cost_unknown")}</b>`;return}
+    const prof=pr-cst;const pct=pr?Math.round(prof/pr*100):0;
+    el.innerHTML=`${t("cup_cost")}: <b>${money(cst)}</b> · ${t("profit_unit")}: <b class="${prof<0?"neg":"pos-v"}">${money(prof)} (${pct}%)</b>`};
+   refresh=paintTotal;drawRec();
    B.querySelector("#al").onclick=()=>{rec.push({ingredient_id:ing[0].id,qty:0});drawRec()};
   }};
  paint();
+ m.querySelector("#f3").oninput=()=>refresh();
  m.querySelector("#pu").onclick=()=>{mode="unit";paint()};
  m.querySelector("#pr").onclick=()=>{mode="recipe";paint()};
  m.querySelector("#ok").onclick=async()=>{
   const body={id:p.id,name:m.querySelector("#f1").value,category:m.querySelector("#f2").value,price:m.querySelector("#f3").value,mode};
-  if(mode==="unit")body.unit_ingredient_id=unitId; else body.recipe=rec;
+  if(mode==="unit"){body.unit_ingredient_id=unitId;const pc=packCost();if(pc!=null)body.unit_cost=pc;} else body.recipe=rec;
   try{await api("product_save",body);m.close();S.prods=null;S.cats=null;S.ing=null;toast(t("saved"));
-   if(POS.build)buildView(); else V.products()}catch(e){toast(errmsg(e))}};
- const d=m.querySelector("#dl");if(d)d.onclick=async()=>{if(confirm(t("confirm"))){await api("product_delete",{id:p.id});m.close();S.prods=null;S.cats=null;S.ing=null;
-  if(POS.build)buildView(); else V.products()}};
+   back()}catch(e){toast(errmsg(e))}};
+ const d=m.querySelector("#dl");if(d)d.onclick=async()=>{const sold=p.sold||0;
+  if(!confirm(sold?t("del_prod_keep").replace("{n}",sold):t("del_prod_gone")))return;
+  try{await api("product_delete",{id:p.id});m.close();S.prods=null;S.cats=null;S.ing=null;toast(t("saved"));
+   back()}catch(e){toast(errmsg(e))}};
 }
 /* ---------- Sales ---------- */
 V.sales=async()=>{

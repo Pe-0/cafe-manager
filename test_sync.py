@@ -45,6 +45,14 @@ class M(BaseHTTPRequestHandler):
     def do_GET(self):
         if not ONLINE[0]:
             return self._r(503, {})
+        if self.path.startswith("/rest/v1/records"):
+            import re as _re
+            m = _re.search(r"tbl=eq\.(\w+)", self.path)
+            tbl = m[1] if m else None
+            m2 = _re.search(r"offset=(\d+)", self.path)
+            off = int(m2[1]) if m2 else 0
+            ids = sorted(i for (t, i) in REC if t == tbl)[off:off + 1000]
+            return self._r(200, [{"id": i} for i in ids])
         if self.path.startswith("/rest/v1/backups"):
             return self._r(200, [{"name": n} for n in BACKUPS[:-sy.KEEP_SNAPSHOTS]])
         return self._r(200, {"openapi": "3"})
@@ -79,6 +87,10 @@ class M(BaseHTTPRequestHandler):
         m = re.search(r"tbl=eq\.(\w+)&id=eq\.(\d+)", self.path)
         if m:
             REC.pop((m[1], int(m[2])), None)
+        m3 = re.search(r"tbl=eq\.(\w+)&id=in\.\(([\d,]+)\)", self.path)
+        if m3:
+            for one in m3[2].split(","):
+                REC.pop((m3[1], int(one)), None)
         m2 = re.search(r"backups\?name=eq\.(.+)$", self.path)
         if m2 and m2[1] in BACKUPS:
             BACKUPS.remove(m2[1])
@@ -202,4 +214,42 @@ for f in os.listdir(BK):
     else:
         assert plain, "snapshot %s should be a plain copy without SQLCipher" % f
 print("all snapshots are encrypted" if cs.HAVE_CIPHER else "snapshots are plain copies (no SQLCipher)")
+# 10. a fresh database mirrors the cloud: everything the laptop does not have goes, sales and orders
+#     included, even though a fresh database has never pushed anything and remembers no queue at all
+ONLINE[0] = True
+for tbl, rid in (("sales", 900), ("orders", 901), ("order_items", 902), ("products", 903),
+                 ("sale_items", 904), ("stock_moves", 905), ("logs", 906)):
+    REC[(tbl, rid)] = {"id": rid, "stale": True}
+with cs.conn() as c:
+    c.execute("DELETE FROM sync_state")          # exactly what a brand new database looks like
+    c.execute("DELETE FROM settings WHERE k LIKE 'sync_wm_%'")
+assert sy.sync_once(cs.conn, cs.LOCK, full=True) is True
+_stale = {("sales", 900), ("orders", 901), ("order_items", 902), ("products", 903),
+          ("sale_items", 904), ("stock_moves", 905), ("logs", 906)}
+left = sorted(k for k in REC if k in _stale)
+print("stale cloud rows after a full pass:", left)
+assert left == [], ("a fresh database must leave no stale rows in the cloud", left)
+assert not any(t == "sales" and i >= 900 for (t, i) in REC), "the two old sales must be gone"
+
+# 10b. and the same pass keeps the shop's own rows: a sale made here lands in the cloud and stays
+with cs.conn() as c:
+    c.execute("INSERT INTO sales(ts,user,total,method) VALUES('2026-01-01 12:00:00','admin',45,'cash')")
+    sid = c.execute("SELECT MAX(id) FROM sales").fetchone()[0]
+assert sy.sync_once(cs.conn, cs.LOCK, full=True) is True
+with cs.conn() as c:
+    n_local = c.execute("SELECT COUNT(*) n FROM sales").fetchone()["n"]
+n_cloud = len([k for k in REC if k[0] == "sales"])
+print("sales local", n_local, "cloud", n_cloud)
+assert n_local == n_cloud == 1, ("the cloud must hold exactly the laptop's sales", n_local, n_cloud)
+assert ("sales", sid) in REC, "the sale just made must be in the cloud"
+
+# 10c. an unreadable listing never turns into deletions
+_real = sy._cloud_ids
+sy._cloud_ids = lambda *a, **k: None
+REC[("sales", 950)] = {"id": 950}
+assert sy.sync_once(cs.conn, cs.LOCK, full=True) is True
+assert ("sales", 950) in REC, "a listing that could not be read must not delete anything"
+sy._cloud_ids = _real
+assert sy.sync_once(cs.conn, cs.LOCK, full=True) is True
+assert ("sales", 950) not in REC, "the next readable pass clears it"
 print("ALL SYNC TESTS PASSED")

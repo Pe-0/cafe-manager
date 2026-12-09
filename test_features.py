@@ -88,8 +88,13 @@ names = {c["name"]: c["products"] for c in post("categories")[1]}
 check("categories: the products moved with the rename", names.get("مشروبات ساخنة") == 11 and "قهوة" not in names, names)
 check("categories: every renamed product carries the new category",
       all(p["category"] == "مشروبات ساخنة" for p in products().values() if p["name"] in ("قهوة تركي (بلدي) سادة", "كابتشينو")))
-check("categories: a category that has products cannot be deleted",
-      post("category_delete", {"name": "مشروبات ساخنة"})[1].get("error") == "category_in_use")
+_r = post("category_delete", {"name": "مشروبات ساخنة"})[1]
+check("categories: a category with products comes off the list and leaves them alone",
+      _r.get("hidden") == 1 and _r.get("products", 0) > 0, _r)
+check("categories: it is gone from the category list",
+      "مشروبات ساخنة" not in [c["name"] for c in post("categories")[1]], [c["name"] for c in post("categories")[1]])
+check("categories: its products still carry their category",
+      any(p["category"] == "مشروبات ساخنة" for p in post("products")[1]), "none")
 post("category_save", {"old": "مشروبات ساخنة", "name": "قهوة"})
 
 # ---------------- bulk price ----------------
@@ -283,7 +288,7 @@ prods = {p["name"]: p for p in post("products")[1]}
 rec = [(r["name"], r["qty"]) for r in prods["كوكاكولا"]["recipe"]]
 check("menu: a can is one unit of its own stock item, not a mix", rec == [("كانز كوكاكولا", 1)], rec)
 rec = [(r["name"], r["qty"]) for r in prods["عصير برتقال"]["recipe"]]
-check("menu: a squeezed juice is made of fruit", rec == [("برتقال", 250)], rec)
+check("menu: a squeezed juice is made of fruit and a cup", rec == [("برتقال", 400), ("كوب ورقي", 1)], rec)
 rec = sorted(r["name"] for r in prods["قهوة تركي (بلدي) سادة"]["recipe"])
 check("menu: the migrated coffee kept the recipe the shop already had", rec == sorted(["بن", "سكر"]), rec)
 rec = sorted((r["name"], r["qty"]) for r in prods["كابتشينو"]["recipe"])
@@ -302,8 +307,8 @@ post("sale", {"items": [{"id": prods["كوكاكولا"]["id"], "qty": 1},
 now = {i["name"]: i["stock"] for i in post("ingredients")[1]}
 check("stock: selling one can takes exactly one can off the shelf",
       abs(now["كانز كوكاكولا"] - (was["كانز كوكاكولا"] - 1)) < 0.001, (was["كانز كوكاكولا"], now["كانز كوكاكولا"]))
-check("stock: two orange juices take 500 g of oranges",
-      abs(now["برتقال"] - (was["برتقال"] - 500)) < 0.001, (was["برتقال"], now["برتقال"]))
+check("stock: two orange juices take 800 g of oranges",
+      abs(now["برتقال"] - (was["برتقال"] - 800)) < 0.001, (was["برتقال"], now["برتقال"]))
 check("stock: the other cans were not touched",
       abs(now["كانز سبرايت"] - was["كانز سبرايت"]) < 0.001, (was["كانز سبرايت"], now["كانز سبرايت"]))
 
@@ -381,6 +386,44 @@ lg = [x for x in post("logs")[1] if x["action"] == "sale_void"][0]
 check("moderator: a voided past sale keeps its reason in the log", "طلب العميل الغلط" in lg["detail"], lg)
 check("moderator: voiding works without a reason too", post("sale_void", {"id": [x for x in post("sales")[1] if x["status"] == "done"][0]["id"]})[0] == 200)
 
+# ---- the pack maths: he knows the carton, the app knows the piece ----
+post("product_save", {"name": "كانز تجريبي", "category": "إضافة منتجات", "price": 15, "mode": "unit", "unit_cost": 5})
+PT = products()["كانز تجريبي"]
+IT = ings()["كانز تجريبي"]
+check("pack: a carton price of 120 for 24 leaves a unit cost of 5", abs(IT["cost"] - 5) < 0.001, IT["cost"])
+check("pack: the profit per unit is the price minus that cost", abs((PT["price"] - PT["cost"]) - 10) < 0.001,
+      (PT["price"], PT["cost"]))
+post("ingredient_save", {"name": "كرتونة تجريبية", "unit": "pcs", "cost": 0, "min_stock": 0, "spoon": 0})
+iid = ings()["كرتونة تجريبية"]["id"]
+post("stock_in", {"ingredient_id": iid, "qty": 24, "cost_total": 120})
+check("pack: receiving 24 for 120 leaves the same 5 a piece",
+      abs(ings()["كرتونة تجريبية"]["cost"] - 5) < 0.001, ings()["كرتونة تجريبية"]["cost"])
+post("stock_in", {"ingredient_id": iid, "qty": 24, "cost_total": 120})
+check("pack: a second carton at the same price keeps it at 5",
+      abs(ings()["كرتونة تجريبية"]["cost"] - 5) < 0.001, ings()["كرتونة تجريبية"]["cost"])
+
+# ---- a spoon of sugar is 4 g, and a tea is three of them ----
+sug = ings()["سكر"]
+check("seed: a spoon of sugar is 4 g", sug["spoon"] == 4, sug["spoon"])
+tea = products()["شاي"]
+g = [r for r in tea["recipe"] if r["name"] == "سكر"][0]
+check("seed: a cup of tea takes 12 g of sugar, which is 3 spoons", g["qty"] == 12 and g["qty"] / sug["spoon"] == 3,
+      (g["qty"], sug["spoon"]))
+with CS.LOCK, CS.tx() as c:      # a shop seeded before the fix still carries 12
+    c.execute("UPDATE ingredients SET spoon=12 WHERE name='سكر'")
+    c.execute("DELETE FROM settings WHERE k='spoon_sugar'")
+    CS.fix_sugar_spoon(c)
+    fixed = c.execute("SELECT spoon FROM ingredients WHERE name='سكر'").fetchone()["spoon"]
+check("seed: the old 12 is corrected to 4 on a shop that already has it", fixed == 4, fixed)
+with CS.LOCK, CS.tx() as c:      # a spoon the owner set himself is his
+    c.execute("UPDATE ingredients SET spoon=5 WHERE name='سكر'")
+    c.execute("DELETE FROM settings WHERE k='spoon_sugar'")
+    CS.fix_sugar_spoon(c)
+    kept = c.execute("SELECT spoon FROM ingredients WHERE name='سكر'").fetchone()["spoon"]
+check("seed: the correction leaves a spoon the owner set himself alone", kept == 5, kept)
+with CS.LOCK, CS.tx() as c:
+    c.execute("UPDATE ingredients SET spoon=4 WHERE name='سكر'")
+
 # ---- the release number: 3.0, in the app and in the exe metadata ----
 check("version: the app calls itself 3.0", CS.APP_VERSION == "3.0", CS.APP_VERSION)
 check("version: the shop and the phone see the same number", post("settings_public")[1].get("version") == "3.0",
@@ -389,6 +432,121 @@ vi = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "ve
 check("version: the exe metadata says 3.0.0.0",
       "filevers=(3, 0, 0, 0)" in vi and "prodvers=(3, 0, 0, 0)" in vi
       and "u'3.0.0.0'" in vi and "1.0.0.0" not in vi, [x for x in vi.splitlines() if "0.0" in x][:4])
+
+# ---- every drink on the board is made of something that has a price ----
+cost_of = {n: cost for n, _u, _s, cost, _m, _sp in CS.STOCK}
+bad = []
+for _name, _cat, _price, _rec in CS.MENU:
+    if not _rec:
+        bad.append((_name, "no recipe"))
+        continue
+    _c = sum(q * cost_of.get(i, 0) for i, q in _rec.items())
+    if _c <= 0:
+        bad.append((_name, "zero cost"))
+        continue
+    _pct = (_price - _c) / _price * 100
+    if not (40 <= _pct <= 85):
+        bad.append((_name, round(_pct)))
+check("costs: every drink on the menu is made of priced stock, at a believable profit", bad == [], bad)
+check("costs: the shelf carries the dry goods the herbal drinks need",
+      all(n in ings() for n in ("كركديه ناشف", "ينسون", "حلبة", "قرفة", "سحلب", "كاكاو", "نسكافيه", "تمر هندي")),
+      [n for n in ("كركديه ناشف", "ينسون", "حلبة", "قرفة", "سحلب", "كاكاو", "نسكافيه", "تمر هندي") if n not in ings()])
+
+post("product_save", {"name": "منتج من غير تكلفة", "category": "إضافة منتجات", "price": 20, "mode": "recipe", "recipe": []})
+_u = products()["منتج من غير تكلفة"]
+check("costs: a drink nothing is behind shows no cost, not zero", _u.get("cost_known") is False, _u.get("cost_known"))
+post("ingredient_save", {"name": "علبة من غير سعر", "unit": "pcs", "cost": "", "min_stock": 0, "spoon": 0})
+post("product_save", {"name": "كانز من غير سعر", "category": "إضافة منتجات", "price": 15, "mode": "unit",
+                      "unit_ingredient_id": ings()["علبة من غير سعر"]["id"]})
+_u2 = products()["كانز من غير سعر"]
+check("costs: a piece with no price typed is unknown too", _u2.get("cost_known") is False, _u2.get("cost_known"))
+post("ingredient_save", {"id": ings()["علبة من غير سعر"]["id"], "name": "علبة من غير سعر", "unit": "pcs",
+                         "cost": 0, "min_stock": 0, "spoon": 0})
+_u3 = products()["كانز من غير سعر"]
+check("costs: a zero he typed himself is a real zero", _u3.get("cost_known") is True and _u3["cost"] == 0,
+      (_u3.get("cost_known"), _u3.get("cost")))
+
+# ---- the one-time cost migration ----
+with CS.LOCK, CS.tx() as c:
+    c.execute("DELETE FROM recipe WHERE product_id=(SELECT id FROM products WHERE name='كركديه')")
+    c.execute("UPDATE ingredients SET cost=0, cost_set=0 WHERE name='كركديه ناشف'")
+    c.execute("DELETE FROM settings WHERE k=?", (CS.COST_FLAG,))
+    CS.install_costs(c)
+    _n = c.execute("SELECT COUNT(*) n FROM recipe r JOIN products p ON p.id=r.product_id WHERE p.name='كركديه'").fetchone()["n"]
+    _k = c.execute("SELECT cost FROM ingredients WHERE name='كركديه ناشف'").fetchone()["cost"]
+check("costs: the migration gives a drink its recipe back", _n >= 3, _n)
+check("costs: the migration prices a stock item that sat at zero", abs(_k - 0.25) < 1e-9, _k)
+with CS.LOCK, CS.tx() as c:
+    c.execute("DELETE FROM settings WHERE k=?", (CS.COST_FLAG,))
+    c.execute("UPDATE recipe SET qty=99 WHERE product_id=(SELECT id FROM products WHERE name='شاي') "
+              "AND ingredient_id=(SELECT id FROM ingredients WHERE name='سكر')")
+    CS.install_costs(c)
+    _q = c.execute("SELECT qty FROM recipe WHERE product_id=(SELECT id FROM products WHERE name='شاي') "
+                   "AND ingredient_id=(SELECT id FROM ingredients WHERE name='سكر')").fetchone()["qty"]
+check("costs: a recipe the owner set himself is never overwritten", _q == 99, _q)
+with CS.LOCK, CS.tx() as c:
+    c.execute("UPDATE recipe SET qty=12 WHERE product_id=(SELECT id FROM products WHERE name='شاي') "
+              "AND ingredient_id=(SELECT id FROM ingredients WHERE name='سكر')")
+
+# ---- deleting a product: off the menu, or gone for good ----
+_t = next(p for p in post("products")[1] if p.get("sold", 0) > 0)
+_r = post("product_delete", {"id": _t["id"]})[1]
+check("delete: a product with sales comes off the menu and keeps them", _r.get("hidden") == 1 and _r.get("sales", 0) > 0, _r)
+check("delete: it is off the board", _t["name"] not in products(), _t["name"])
+with CS.LOCK, CS.tx() as c:
+    _still = c.execute("SELECT COUNT(*) n FROM sale_items WHERE product_id=?", (_t["id"],)).fetchone()["n"]
+check("delete: its sales rows are still there", _still > 0, _still)
+post("product_save", {"name": "منتج للاختبار", "category": "إضافة منتجات", "price": 10, "mode": "unit", "unit_ingredient_id": 0})
+_pid = products()["منتج للاختبار"]["id"]
+_r = post("product_delete", {"id": _pid})[1]
+check("delete: a product with nothing behind it is removed for good", _r.get("removed") == 1, _r)
+with CS.LOCK, CS.tx() as c:
+    _gone = c.execute("SELECT 1 FROM products WHERE id=?", (_pid,)).fetchone()
+check("delete: it is not in the table at all", _gone is None, _gone)
+
+# ---- deleting a category: off the list, or gone ----
+_r = post("category_delete", {"name": "قهوة"})[1]
+check("delete: a category with products comes off the list", _r.get("hidden") == 1, _r)
+check("delete: its products are untouched", any(p["category"] == "قهوة" for p in post("products")[1]), "none")
+post("category_save", {"name": "قسم فاضي"})
+_r = post("category_delete", {"name": "قسم فاضي"})[1]
+check("delete: an empty category is removed for good", _r.get("removed") == 1, _r)
+
+# ---- a stock item taken off the shelf leaves the recipes ----
+_nid = ings()["نعناع"]["id"]
+_r = post("ingredient_delete", {"id": _nid})[1]
+check("stock: deleting an item names the drinks it was in", "شاي بالنعناع" in _r.get("affected", []), _r.get("affected"))
+check("stock: the drink keeps its other lines",
+      "نعناع" not in [x["name"] for x in products()["شاي بالنعناع"]["recipe"]]
+      and len(products()["شاي بالنعناع"]["recipe"]) >= 2,
+      [x["name"] for x in products()["شاي بالنعناع"]["recipe"]])
+check("stock: the item is out of the stock list", "نعناع" not in ings(), "نعناع")
+_r = post("product_save", {"name": "وصفة على صنف مش موجود", "category": "إضافة منتجات", "price": 10, "mode": "recipe",
+                           "recipe": [{"ingredient_id": 999999, "qty": 5}]})
+check("recipe: a line on something that is not in stock is refused", _r[1].get("error") == "no_stock_item", _r[1])
+
+# ---- restoring puts the copy into the live database itself, without moving any file ----
+import tempfile, shutil as _sh
+_tmp = tempfile.mkdtemp()
+_empty = os.path.join(_tmp, "empty.db")
+with CS.LOCK, CS.tx() as c:
+    c.execute("DELETE FROM sale_items")
+    c.execute("DELETE FROM sales")
+_sh.copyfile(CS.DB_PATH, _empty)
+_full = os.path.join(_tmp, "full.db")
+with CS.LOCK, CS.tx() as c:
+    c.execute("INSERT INTO sales(ts,user,total,method) VALUES('2026-01-01 10:00:00','admin',30,'cash')")
+    c.execute("INSERT INTO sale_items(sale_id,product_id,name,qty,price,unit_cost) VALUES(last_insert_rowid(),1,'شاي',1,30,0)")
+_sh.copyfile(CS.DB_PATH, _full)
+CS._restore_into(_full)
+with CS.LOCK, CS.tx() as c:
+    _n = c.execute("SELECT COUNT(*) n FROM sales").fetchone()["n"]
+check("restore: the copy is put into the live database itself, no file moved", _n == 1, _n)
+CS._restore_into(_empty)
+with CS.LOCK, CS.tx() as c:
+    _n = c.execute("SELECT COUNT(*) n FROM sales").fetchone()["n"]
+check("restore: an empty copy really replaces the data", _n == 0, _n)
+_sh.rmtree(_tmp, ignore_errors=True)
 
 print()
 print("SUMMARY: %d failed" % len(FAILS))

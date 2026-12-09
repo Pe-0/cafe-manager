@@ -70,6 +70,10 @@ for _name in ("isMgr",):
 # the release number is on the screen, not only in the metadata
 assert 'document.title=(S.cfg.cafe_name||"Cafe")+" "+(S.cfg.version||"3.0")' in whole, "the window title lost the version"
 assert '${t("version")}: ${E(S.cfg.version||"3.0")}' in whole, "the settings screen does not show the version"
+# the pack maths sits in every place he sets or receives stock, not just the simple items
+assert whole.count("packHTML()") == 3, "the pack block is not in all three stock forms"
+assert whole.count("bindPack(") == 4, "the pack block is not wired in all three forms"
+print("pack maths: in the stock item editor, the receive form and the sold-as-is editor")
 print("version: 3.0 in the window title and on the settings screen")
 print("helpers: isMgr does not call itself")
 print("nav: Cashier and Manager in English, the rest Arabic")
