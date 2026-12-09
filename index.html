@@ -151,7 +151,7 @@ table tr:last-child td{border-bottom:0}
 .tfree{color:var(--ok);font-weight:700;font-size:18px;margin-top:6px}
 .tmeta{font-size:13.5px;color:var(--mut);margin-top:3px}
 .badge{background:#eef6f4;color:var(--acc);border-radius:8px;padding:2px 8px;font-weight:700}
-</style></head><body>
+.lowrow td{background:#fdeaea}button[disabled]{opacity:.45;cursor:not-allowed}details{margin:6px 0}summary{cursor:pointer;font-weight:700}</style></head><body>
 <div id="printarea"></div><div id="app"></div>
 <script>
 const TX={
@@ -212,6 +212,8 @@ Object.assign(TX.en,{receipt:"Customer receipt",receipt_title:"Customer receipt"
  pin_login:"Sign in with a PIN",pass_login:"Sign in with a password",pin:"PIN",pin_hint:"4 to 6 digits",enter_pin:"Enter the PIN",pin_set:"set",pin_note:"setting a PIN removes the password",
  pin_wrong:"Wrong PIN",bad_pin:"The PIN must be 4 to 6 digits",backup_dir:"Automatic backups folder",backup_count:"copies",backups:"Backups",
  days:"days",lic_expired:"expired",lic_left:"left",lic_renew:"Renew or replace the license",lic_paste:"Paste the new license code (CM1-...) or license file here",lic_code:"code",lic_started:"started",lic_no_lic:"no license",lic_wrong_pc:"other computer",lic_bad_code:"wrong code",lic_key_missing:"database key missing",lic_install:"Activate the license",bad_code:"The code is incomplete or has a wrong character. Copy all of it again.",bad_signature:"That code does not match this program's key: copied wrong, or made with another key.",no_public_key:"This build was made without the license key inside it, so it accepts no code. It needs a new build from the owner.",bad_license:"That file is not valid.",wrong_machine:"That code is for another computer.",bad_signature:"That file was changed.",key_missing:"The database key is missing.",expired:"The license has expired."});
+Object.assign(TX.ar,{search_ph:"بحث بالاسم أو التصنيف",cats:"التصنيفات",cat_new:"تصنيف جديد",rename:"تغيير الاسم",cat_in_use:"فيه أصناف، انقلها الأول",cat_items:"أصناف",bulk:"تغيير أسعار",bulk_all:"كل الأصناف",bulk_how:"إزاي نغير السعر",bulk_pct:"نسبة %",bulk_amt:"مبلغ ثابت",bulk_hint:"بيتطبق على كل صنف في التصنيف المختار. السعر مش بينزل تحت صفر.",bulk_done:"اتغير {a} من {b} صنف",apply:"طبّق",cat_add:"إضافة",import:"استيراد CSV",export:"تصدير CSV",template:"نموذج فاضي",imp_pick:"اختار ملف CSV الأول",imp_apply:"طبّق الصالح",imp_rows:"الملف",imp_add:"هيضاف",imp_upd:"هيتعدل",imp_bad:"مرفوض",imp_ok_list:"الصفوف اللي هتتطبق",imp_bad_list:"الصفوف المرفوضة والسبب",imp_done:"تم: {a} صف، ومرفوض {b}",imp_note_stock:"الكمية في الملف بتتحط كرصيد افتتاحي للأصناف الجديدة بس. الأصناف الموجودة مش رصيدها بيتغير.",why_no_name:"الاسم فاضي",why_dup_in_file:"مكرر في الملف",why_bad_price:"السعر مش رقم صح",why_bad_unit:"الوحدة لازم g أو ml أو pcs",why_bad_number:"فيه رقم غلط",why_unit_differs:"الوحدة مختلفة عن الصنف الموجود",csv_empty:"الملف فاضي",csv_header:"الملف لازم يبدأ بعناوين الأعمدة",low_only:"الناقص بس",all_items:"الكل",quick_in:"إضافة سريعة",none_found:"مفيش نتايج",export_range:"تصدير الفترة دي:",srv_url:"رابط السيرفر (Project URL)",srv_key:"المفتاح العام (anon key)",srv_hint:"سيبهم فاضيين وهيرجع لسيرفر المحل الافتراضي."});
+Object.assign(TX.en,{search_ph:"Search by name or category",cats:"Categories",cat_new:"New category",rename:"Rename",cat_in_use:"It has products, move them first",cat_items:"products",bulk:"Price change",bulk_all:"All products",bulk_how:"How",bulk_pct:"Percent %",bulk_amt:"Fixed amount",bulk_hint:"Applies to every product in the chosen category. A price never goes below zero.",bulk_done:"{a} of {b} products changed",apply:"Apply",cat_add:"Add",import:"Import CSV",export:"Export CSV",template:"Template",imp_pick:"Choose a CSV file first",imp_apply:"Apply the good rows",imp_rows:"File",imp_add:"will be added",imp_upd:"will be updated",imp_bad:"rejected",imp_ok_list:"Rows that will apply",imp_bad_list:"Rejected rows and why",imp_done:"Done: {a} rows, {b} rejected",imp_note_stock:"The stock figure in the file only sets the opening stock of new items. An existing item keeps its balance.",why_no_name:"no name",why_dup_in_file:"duplicate in the file",why_bad_price:"price is not a number",why_bad_unit:"unit must be g, ml or pcs",why_bad_number:"a number is wrong",why_unit_differs:"unit differs from the existing item",csv_empty:"The file is empty",csv_header:"The file must start with the column headers",low_only:"Low only",all_items:"All",quick_in:"Quick add",none_found:"Nothing found",export_range:"Export this range:",srv_url:"Server URL (Project URL)",srv_key:"Anon key",srv_hint:"Leave both blank to use the built-in server."});
 const t=k=>(TX[S.lang][k]??k);
 const E=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=s=>document.querySelector(s);
@@ -715,12 +717,30 @@ function reprint(id){
 
 /* ---------- Stock ---------- */
 V.stock=async()=>{const G=S.gen;const adm=S.user.role==="admin";const ing=await api("ingredients");S.ing=ing;const mv=await api("stock_moves");
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("stock")}</h3>${adm?`<button class="btn" onclick="ingForm()">+ ${t("newitem")}</button>`:""}</div>
- <table><tr><th>${t("name")}</th><th>${t("stock")}</th><th>${t("min")}</th>${adm?`<th>${t("cost_unit")}</th>`:""}<th>${t("est")}</th><th>${t("daysleft")}</th><th></th></tr>
- ${ing.map(i=>`<tr><td>${E(i.name)} ${i.low?`<span class="tag bad">${t("low")}</span>`:""}</td><td><b>${stk(i.stock,i.unit)}</b></td><td>${stk(i.min_stock,i.unit)}</td>${adm?`<td>${fnum(i.cost)}</td>`:""}
+ if(G!==S.gen)return;const lowN=ing.filter(i=>i.low).length;
+ $("#main").innerHTML=`<div class="card"><div class="row" style="margin-bottom:8px"><h3 style="margin:0;margin-inline-end:auto">${t("stock")}</h3>
+ ${lowN?`<span class="tag bad">${lowN} ${t("low")}</span>`:""}${adm?`<button class="btn" onclick="ingForm()">+ ${t("newitem")}</button>`:""}</div>
+ <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">
+  <button class="btn sm ${S.lowOnly?"sec":""}" onclick="S.lowOnly=false;V.stock()">${t("all_items")}</button>
+  <button class="btn sm ${S.lowOnly?"":"sec"}" onclick="S.lowOnly=true;V.stock()">${t("low_only")}${lowN?" ("+lowN+")":""}</button>
+  <span style="flex:1"></span>
+  <button class="btn sm sec" onclick="importForm('ingredients')">${t("import")}</button>
+  <a class="btn sm sec" href="/api/ingredients.csv">${t("export")}</a>
+  <a class="btn sm sec" href="/api/ingredients.csv?template=1">${t("template")}</a>
+ </div>
+ <div id="stbl"></div></div>
+ <div class="card"><h3 style="margin-top:0">${t("moves")}</h3><table><tr><th>${t("time")}</th><th>${t("name")}</th><th>${t("kind")}</th><th>${t("qty")}</th><th>${t("cashier")}</th>${adm?`<th>${t("paid")}</th>`:""}</tr>${mv.slice(0,60).map(m=>`<tr><td>${E(m.ts)}</td><td>${E(m.name)}</td><td>${t(m.kind)}</td><td>${m.qty>0?"+":""}${stk(Math.abs(m.qty),m.unit).replace(/^/,m.qty<0?"-":"")}</td><td>${E(m.user)}</td>${adm?`<td>${m.cost_total?money(m.cost_total):""}</td>`:""}</tr>`).join("")}</table></div>`;
+ stockRows()};
+function stockRows(){const adm=S.user.role==="admin";const list=(S.ing||[]).filter(i=>!S.lowOnly||i.low);const T=$("#stbl");if(!T)return;
+ T.innerHTML=`<table><tr><th>${t("name")}</th><th>${t("stock")}</th><th>${t("min")}</th>${adm?`<th>${t("cost_unit")}</th>`:""}<th>${t("est")}</th><th>${t("daysleft")}</th><th>${t("quick_in")}</th><th></th></tr>
+ ${list.map(i=>`<tr class="${i.low?"lowrow":""}"><td>${E(i.name)} ${i.low?`<span class="tag bad">${t("low")}</span>`:""}</td><td><b>${stk(i.stock,i.unit)}</b></td><td>${stk(i.min_stock,i.unit)}</td>${adm?`<td>${fnum(i.cost)}</td>`:""}
  <td>${i.yield.map(y=>`${E(y.product)}: <b>${y.cups}</b> ${t("cups")}`).join("<br>")||"-"}</td><td>${i.days_left??"-"}</td>
- <td style="white-space:nowrap"><button class="btn sm" onclick="recvForm(${i.id})">${t("receive")}</button> <button class="btn sm sec" onclick="wasteForm(${i.id})">${t("waste")}</button>${adm?` <button class="btn sm sec" onclick="ingForm(${i.id})">${t("edit")}</button>`:""}</td></tr>`).join("")}</table></div>
- <div class="card"><h3 style="margin-top:0">${t("moves")}</h3><table><tr><th>${t("time")}</th><th>${t("name")}</th><th>${t("kind")}</th><th>${t("qty")}</th><th>${t("cashier")}</th>${adm?`<th>${t("paid")}</th>`:""}</tr>${mv.slice(0,60).map(m=>`<tr><td>${E(m.ts)}</td><td>${E(m.name)}</td><td>${t(m.kind)}</td><td>${m.qty>0?"+":""}${stk(Math.abs(m.qty),m.unit).replace(/^/,m.qty<0?"-":"")}</td><td>${E(m.user)}</td>${adm?`<td>${m.cost_total?money(m.cost_total):""}</td>`:""}</tr>`).join("")}</table></div>`};
+ <td style="white-space:nowrap"><input id="qi${i.id}" type="number" step="any" min="0" placeholder="${t("qty")}" style="width:80px;margin:0;display:inline-block"><select id="qu${i.id}" style="width:auto;margin:0;display:inline-block">${unitOpts(i.unit)}</select> <button class="btn sm" onclick="quickIn(${i.id})">+</button></td>
+ <td style="white-space:nowrap"><button class="btn sm sec" onclick="recvForm(${i.id})">${t("receive")}</button> <button class="btn sm sec" onclick="wasteForm(${i.id})">${t("waste")}</button>${adm?` <button class="btn sm sec" onclick="ingForm(${i.id})">${t("edit")}</button>`:""}</td></tr>`).join("")||`<tr><td class="mut" colspan="8">${t("none_found")}</td></tr>`}</table>`}
+async function quickIn(id){const i=(S.ing||[]).find(x=>x.id===id);if(!i)return;
+ const el=$("#qi"+id),us=$("#qu"+id);const v=+el.value;if(!(v>0)){toast(t("qty"));el.focus();return}
+ try{await api("stock_in",{ingredient_id:id,qty:v*F[us.value],cost_total:0,note:t("quick_in")});toast(t("saved"));V.stock()}catch(e){toast(errmsg(e))}}
+
 function ingForm(id){const i=S.ing.find(x=>x.id===id)||{name:"",unit:"g",cost:0,min_stock:0,spoon:0};
  const m=modal(`<h3>${i.id?t("edit"):t("newitem")}</h3><label>${t("name")}</label><input id="f1" value="${E(i.name)}" style="width:100%"><div class="row"><div><label>${t("unit")}</label><select id="f2"><option value="g" ${i.unit==="g"?"selected":""}>${t("g")} (${t("kg")})</option><option value="ml" ${i.unit==="ml"?"selected":""}>${t("ml")} (${t("l")})</option><option value="pcs" ${i.unit==="pcs"?"selected":""}>${t("pcs")}</option></select></div><div><label>${t("cost_unit")} (/${t("g")}, /${t("ml")}, /${t("pcs")})</label><input id="f3" type="number" step="any" value="${i.cost}"></div></div><div class="row"><div><label>${t("min")} (${t("g")}/${t("ml")}/${t("pcs")})</label><input id="f4" type="number" value="${i.min_stock}"></div><div><label>${t("spoon")} (${t("g")}/${t("ml")})</label><input id="f5" type="number" step="any" value="${i.spoon}"></div></div><p class="row"><button class="btn" id="ok">${t("save")}</button>${i.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
  m.querySelector("#ok").onclick=async()=>{try{await api("ingredient_save",{id:i.id,name:$("#f1").value,unit:$("#f2").value,cost:$("#f3").value,min_stock:$("#f4").value,spoon:$("#f5").value});m.close();V.stock()}catch(e){toast(errmsg(e))}};
@@ -734,9 +754,58 @@ function wasteForm(id){const i=S.ing.find(x=>x.id===id);
  const m=modal(`<h3>${t("waste")}: ${E(i.name)}</h3><div class="row"><input id="a" type="number" step="any" placeholder="${t("qty")}"><select id="u">${unitOpts(i.unit)}</select></div><label>${t("kind")}</label><select id="k"><option value="waste">${t("waste")}</option><option value="adjust">${t("adjust")}</option></select><label>${t("note")}</label><input id="n" style="width:100%"><p class="row"><button class="btn" id="ok">${t("save")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
  m.querySelector("#ok").onclick=async()=>{try{await api("stock_out",{ingredient_id:id,qty:(+$("#a").value)*F[$("#u").value],kind:$("#k").value,note:$("#n").value});m.close();V.stock()}catch(e){toast(errmsg(e))}}}
 /* ---------- Products ---------- */
-V.products=async()=>{const G=S.gen;const p=await api("products");S.prods=p;S.ing=await api("ingredients");
- if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><h3 style="margin:0;margin-inline-end:auto">${t("products")}</h3><button class="btn" onclick="prodForm()">+ ${t("newprod")}</button></div><table><tr><th>${t("name")}</th><th>${t("category")}</th><th>${t("price")}</th><th>${t("cost")}</th><th>${t("profit")}</th><th>${t("recipe")}</th><th></th></tr>
- ${p.map(x=>`<tr><td><b>${E(x.name)}</b></td><td>${E(x.category)}</td><td>${money(x.price)}</td><td>${money(x.cost)}</td><td class="${x.price-x.cost<0?"neg":"pos-v"}">${money(x.price-x.cost)} (${x.price?Math.round((x.price-x.cost)/x.price*100):0}%)</td><td class="mut">${x.recipe.map(r=>E(r.name)+" "+fnum(r.qty)+(r.spoon?` (${fnum(r.qty/r.spoon)} ${t("spoons")})`:"")).join(" · ")}</td><td><button class="btn sm sec" onclick="prodForm(${x.id})">${t("edit")}</button></td></tr>`).join("")}</table></div>`};
+V.products=async()=>{const G=S.gen;const p=await api("products");S.prods=p;S.ing=await api("ingredients");S.cats=await api("categories");
+ if(G!==S.gen)return;$("#main").innerHTML=`<div class="card">
+ <div class="row" style="margin-bottom:8px"><h3 style="margin:0;margin-inline-end:auto">${t("products")}</h3><button class="btn" onclick="prodForm()">+ ${t("newprod")}</button></div>
+ <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:10px">
+  <input id="pq" placeholder="${t("search_ph")}" style="flex:1;min-width:170px;margin:0" oninput="S.pq=this.value;prodRows()">
+  <button class="btn sm sec" onclick="catForm()">${t("cats")}</button>
+  <button class="btn sm sec" onclick="bulkForm()">${t("bulk")}</button>
+  <button class="btn sm sec" onclick="importForm('products')">${t("import")}</button>
+  <a class="btn sm sec" href="/api/products.csv">${t("export")}</a>
+  <a class="btn sm sec" href="/api/products.csv?template=1">${t("template")}</a>
+ </div>
+ <div id="ptbl"></div></div>`;
+ prodRows()};
+function prodRows(){const q=(S.pq||"").trim().toLowerCase();
+ const all=S.prods||[];const list=all.filter(x=>!q||String(x.name).toLowerCase().includes(q)||String(x.category||"").toLowerCase().includes(q));
+ const T=$("#ptbl");if(!T)return;
+ T.innerHTML=`<table><tr><th>${t("name")}</th><th>${t("category")}</th><th>${t("price")}</th><th>${t("cost")}</th><th>${t("profit")}</th><th>${t("recipe")}</th><th></th></tr>
+ ${list.map(x=>`<tr><td><b>${E(x.name)}</b></td><td>${E(x.category)}</td><td>${money(x.price)}</td><td>${money(x.cost)}</td><td class="${x.price-x.cost<0?"neg":"pos-v"}">${money(x.price-x.cost)} (${x.price?Math.round((x.price-x.cost)/x.price*100):0}%)</td><td class="mut">${x.recipe.map(r=>E(r.name)+" "+fnum(r.qty)+(r.spoon?` (${fnum(r.qty/r.spoon)} ${t("spoons")})`:"")).join(" · ")}</td><td><button class="btn sm sec" onclick="prodForm(${x.id})">${t("edit")}</button></td></tr>`).join("")||`<tr><td class="mut" colspan="7">${t("none_found")}</td></tr>`}</table>
+ <p class="mut" style="margin:6px 0 0">${list.length} / ${all.length}</p>`}
+function catForm(){
+ const m=modal(`<h3>${t("cats")}</h3><div id="cl"></div><label>${t("cat_new")}</label><div class="row"><input id="cn" style="flex:1;margin:0"><button class="btn" id="cadd">${t("cat_add")}</button></div><p class="row" style="margin-top:10px"><button class="btn sec" onclick="this.closest('.modal').remove()">${t("close")}</button></p>`);
+ const draw=async()=>{const cs=await api("categories");S.cats=cs;
+  m.querySelector("#cl").innerHTML=`<table><tr><th>${t("category")}</th><th>${t("cat_items")}</th><th></th></tr>${cs.map((c,k)=>`<tr><td><input id="cr${k}" value="${E(c.name)}" style="margin:0;width:100%"></td><td>${c.products}</td><td style="white-space:nowrap"><button class="btn sm sec" data-ren="${k}">${t("rename")}</button> ${c.products?`<button class="btn sm sec" disabled title="${t("cat_in_use")}">${t("del")}</button>`:`<button class="btn sm bad" data-del="${k}">${t("del")}</button>`}</td></tr>`).join("")||`<tr><td class="mut" colspan="3">${t("none_found")}</td></tr>`}</table>`;
+  m.querySelectorAll("[data-ren]").forEach(b=>b.onclick=async()=>{const k=b.dataset.ren;const old=cs[k].name;const nv=m.querySelector("#cr"+k).value.trim();
+   if(!nv||nv===old)return;try{await api("category_save",{old:old,name:nv});toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}});
+  m.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{const nm=cs[b.dataset.del].name;if(!confirm(t("confirm")))return;
+   try{await api("category_delete",{name:nm});toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}})};
+ draw();
+ m.querySelector("#cadd").onclick=async()=>{const el=m.querySelector("#cn");try{await api("category_save",{name:el.value});el.value="";toast(t("saved"));await draw();V.products()}catch(e){toast(errmsg(e))}}}
+function bulkForm(){
+ const m=modal(`<h3>${t("bulk")}</h3><label>${t("category")}</label><select id="bc"><option value="*">${t("bulk_all")}</option>${(S.cats||[]).map(c=>`<option value="${E(c.name)}">${E(c.name)} (${c.products})</option>`).join("")}</select>
+ <label>${t("bulk_how")}</label><div class="row"><select id="bm" style="flex:1;margin:0"><option value="pct">${t("bulk_pct")}</option><option value="amt">${t("bulk_amt")}</option></select><input id="bv" type="number" step="any" placeholder="10" style="width:110px;margin:0"></div>
+ <p class="mut">${t("bulk_hint")}</p><p class="row"><button class="btn" id="ok">${t("apply")}</button><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ m.querySelector("#ok").onclick=async()=>{try{const r=await api("price_bulk",{category:m.querySelector("#bc").value,mode:m.querySelector("#bm").value,value:m.querySelector("#bv").value});
+  m.close();toast(t("bulk_done").replace("{a}",r.changed).replace("{b}",r.total));V.products()}catch(e){toast(errmsg(e))}}}
+function importForm(kind){
+ const m=modal(`<h3>${t("import")}</h3><input type="file" id="cf" accept=".csv,text/csv"><p class="mut" style="margin:0">${kind==="ingredients"?t("imp_note_stock"):""}</p><div id="pv" class="mut">${t("imp_pick")}</div>
+ <p class="row"><button class="btn" id="ap" disabled>${t("imp_apply")}</button><a class="btn sec" href="/api/${kind}.csv?template=1">${t("template")}</a><button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
+ let text="";
+ const send=async apply_=>api(kind+"_import",{csv:text,apply:apply_});
+ m.querySelector("#cf").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;text=await f.text();
+  let r;try{r=await send(false)}catch(e){m.querySelector("#pv").innerHTML=`<p class="bad">${E(errmsg(e))}</p>`;return}
+  const adds=r.ok.filter(x=>x.action==="add"),ups=r.ok.filter(x=>x.action==="update");
+  m.querySelector("#pv").className="";
+  m.querySelector("#pv").innerHTML=`<table><tr><th>${t("imp_rows")}</th><th></th></tr><tr><td>${t("imp_add")}</td><td><b>${adds.length}</b></td></tr><tr><td>${t("imp_upd")}</td><td><b>${ups.length}</b></td></tr><tr><td>${t("imp_bad")}</td><td><b class="${r.bad.length?"bad":""}">${r.bad.length}</b></td></tr></table>
+   ${r.ok.length?`<details open><summary>${t("imp_ok_list")}</summary><table><tr><th>#</th><th>${t("name")}</th><th></th></tr>${r.ok.slice(0,300).map(x=>`<tr><td>${x.row}</td><td>${E(x.name)}</td><td class="mut">${x.action==="add"?t("imp_add"):t("imp_upd")}</td></tr>`).join("")}</table></details>`:""}
+   ${r.bad.length?`<details open><summary class="bad">${t("imp_bad_list")}</summary><table><tr><th>#</th><th>${t("name")}</th><th></th></tr>${r.bad.slice(0,300).map(x=>`<tr><td>${x.row}</td><td>${E(x.name||"-")}</td><td class="bad">${t("why_"+x.why)}</td></tr>`).join("")}</table></details>`:""}`;
+  m.querySelector("#ap").disabled=!r.ok.length};
+ m.querySelector("#ap").onclick=async()=>{let r;try{r=await send(true)}catch(e){toast(errmsg(e));return}
+  m.close();toast(t("imp_done").replace("{a}",r.applied).replace("{b}",r.bad.length));
+  kind==="products"?V.products():V.stock()}}
+
 function prodForm(id){const p=S.prods.find(x=>x.id===id)||{name:"",category:"",price:0,recipe:[]};let rec=p.recipe.map(r=>({ingredient_id:r.ingredient_id,qty:r.qty}));
  const m=modal(`<h3>${p.id?t("edit"):t("newprod")}</h3><div class="row"><div><label>${t("name")}</label><input id="f1" value="${E(p.name)}"></div><div><label>${t("category")}</label><input id="f2" value="${E(p.category)}"></div><div><label>${t("price")}</label><input id="f3" type="number" step="any" value="${p.price}" style="width:90px"></div></div><label>${t("recipe")}</label><div id="rl"></div><p><button class="btn sec sm" id="al">+ ${t("addline")}</button></p><p class="row"><button class="btn" id="ok">${t("save")}</button>${p.id?`<button class="btn bad" id="dl">${t("del")}</button>`:""}<button class="btn sec" onclick="this.closest('.modal').remove()">${t("cancel")}</button></p>`);
  const draw=()=>{m.querySelector("#rl").innerHTML=rec.map((r,i)=>{const ing=S.ing.find(x=>x.id===r.ingredient_id)||S.ing[0];return`<div class="row" style="margin-bottom:6px"><select data-i="${i}" class="si">${S.ing.map(x=>`<option value="${x.id}" ${x.id===ing.id?"selected":""}>${E(x.name)}</option>`).join("")}</select><input type="number" step="any" min="0" value="${r.qty}" data-i="${i}" class="qi" style="width:80px"> <span>${ing.unit}</span>${ing.spoon?`<input type="number" step="any" min="0" value="${r.qty?+(r.qty/ing.spoon).toFixed(2):""}" data-i="${i}" class="sp" style="width:70px"> <span>${t("spoons")}</span>`:""}<button class="btn sm bad" data-i="${i}" class="rm">✕</button></div>`}).join("")
@@ -781,7 +850,8 @@ const iso=d=>new Date(d-new Date().getTimezoneOffset()*6e4).toISOString().slice(
 V.dash=async(rg)=>{const G=S.gen;rg=rg||S.rg||{from:iso(new Date()),to:iso(new Date())};S.rg=rg;const r=await api("report",rg);const ing=await api("ingredients");
  const mx=Math.max(1,...r.daily.map(d=>d.revenue));const lowI=ing.filter(i=>i.low);
  if(G!==S.gen)return;$("#main").innerHTML=`<div class="card"><div class="row"><div class="seg"><button class="${rg.from===iso(new Date())&&rg.to===iso(new Date())?"on":""}" onclick="V.dash({from:iso(new Date()),to:iso(new Date())})">${t("today")}</button><button onclick="V.dash({from:iso(new Date(Date.now()-6*864e5)),to:iso(new Date())})">${t("week")}</button><button onclick="V.dash({from:iso(new Date(Date.now()-29*864e5)),to:iso(new Date())})">${t("month")}</button></div>
- <span>${t("from")}</span><input type="date" id="d1" value="${rg.from}"><span>${t("to")}</span><input type="date" id="d2" value="${rg.to}"><button class="btn" onclick="V.dash({from:$('#d1').value,to:$('#d2').value})">OK</button></div></div>
+ <span>${t("from")}</span><input type="date" id="d1" value="${rg.from}"><span>${t("to")}</span><input type="date" id="d2" value="${rg.to}"><button class="btn" onclick="V.dash({from:$('#d1').value,to:$('#d2').value})">OK</button></div>
+ <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px"><span class="mut">${t("export_range")}</span><a class="btn sm sec" href="/api/export?what=sales&from=${rg.from}&to=${rg.to}">${t("sales")}</a><a class="btn sm sec" href="/api/export?what=expenses&from=${rg.from}&to=${rg.to}">${t("expenses")}</a><a class="btn sm sec" href="/api/export?what=stock&from=${rg.from}&to=${rg.to}">${t("moves")}</a></div></div>
  ${S.defpw?`<div class="card" style="border-color:var(--bad)">${t("default_warn")}</div>`:""}
  <div class="grid g4"><div class="card kpi"><div class="l">${t("revenue")}</div><div class="v">${money(r.revenue)}</div><div class="l">${r.sales_count} ${t("orders")} · ${t("avg")} ${money(r.avg_ticket)}</div></div>
  <div class="card kpi"><div class="l">${t("cogs")}</div><div class="v">${money(r.cogs)}</div></div>
@@ -877,8 +947,8 @@ async function bkCard(G){if(S.user.role!=="admin"||G!==S.gen)return;let d={};try
 }
 async function syncCard(G){if(S.user.role!=="admin"||G!==S.gen)return;const s=await api("sync_status");if(G!==S.gen)return;const ar=S.lang!=="en";
 const L=ar?{h:"مزامنة الموبايل (سحابة)",ok:"آخر مزامنة",bk:"آخر نسخة احتياطية كاملة",pd:"بانتظار الرفع",on:"مفعّلة",off:"غير مفعّلة (أدخل إيميل الحساب وكلمة المرور)",emh:"إيميل حساب السحابة الخاص بالمحل، بيجي مع الكود",er:"غير متصل، سيُعاد المحاولة تلقائياً",wp:"كلمة مرور الجهاز غير صحيحة، أعد إدخالها",em:"إيميل حساب الجهاز",pw:"كلمة مرور حساب الجهاز",sv:"حفظ ومزامنة الآن",fu:"نسخة كاملة الآن",no:"—",sn:"نسخ محلية",snl:"آخر نسخة",rem:"نسخة السحابة",remok:"مرفوعة",remno:"محلية فقط",rembad:"فشل رفع النسخة"}:{h:"Phone sync (cloud)",ok:"Last sync",bk:"Last full backup",pd:"Waiting to upload",on:"Active",off:"Not active (enter the account email and password)",emh:"The cloud account email for this shop, given with its code",er:"Offline, will retry automatically",wp:"Wrong device password, enter it again",em:"Device account email",pw:"Device account password",sv:"Save and sync now",fu:"Full backup now",no:"-",sn:"Local copies",snl:"Last copy",rem:"Cloud copy",remok:"uploaded",remno:"local only",rembad:"copy upload failed"};
-const d=document.createElement("div");d.className="card";d.innerHTML=`<h3 style="margin-top:0">${L.h}</h3><p>${!s.has_pw?L.off:s.auth_error?"<b class=\"bad\">"+L.wp+"</b>":s.online===false?L.er+(s.last_error?" ("+E(s.last_error)+")":""):L.on}</p><p>${L.ok}: <b>${E(s.last_ok||L.no)}</b><br>${L.pd}: <b>${s.pending}</b><br>${L.sn}: <b>${s.snapshots||0}</b> · ${L.snl}: <b>${E(s.last_snapshot||L.no)}</b><br>${L.rem}: <b class="${s.snapshot_remote?"":"mut"}">${s.snapshot_remote?L.remok:(s.snapshot_error?L.rembad+" ("+E(s.snapshot_error)+")":L.remno)}</b></p><label>Project URL</label><input id="su" dir="ltr" style="width:100%" value="${E(s.url||"")}">
-<label>anon key</label><input id="sk" dir="ltr" style="width:100%" value="${E(s.key||"")}">
+const d=document.createElement("div");d.className="card";d.innerHTML=`<h3 style="margin-top:0">${L.h}</h3><p>${!s.has_pw?L.off:s.auth_error?"<b class=\"bad\">"+L.wp+"</b>":s.online===false?L.er+(s.last_error?" ("+E(s.last_error)+")":""):L.on}</p><p>${L.ok}: <b>${E(s.last_ok||L.no)}</b><br>${L.pd}: <b>${s.pending}</b><br>${L.sn}: <b>${s.snapshots||0}</b> · ${L.snl}: <b>${E(s.last_snapshot||L.no)}</b><br>${L.rem}: <b class="${s.snapshot_remote?"":"mut"}">${s.snapshot_remote?L.remok:(s.snapshot_error?L.rembad+" ("+E(s.snapshot_error)+")":L.remno)}</b></p><label>${t("srv_url")}</label><input id="su" dir="ltr" style="width:100%" value="${E(s.url||"")}">
+<label>${t("srv_key")}</label><input id="sk" dir="ltr" style="width:100%" value="${E(s.key||"")}"><p class="mut" style="margin:2px 0 0">${t("srv_hint")}</p>
 <label>${L.em}</label><input id="se" dir="ltr" style="width:100%" placeholder="name@example.com" value="${E(s.email||"")}"><p class="mut" style="margin:4px 0 0">${L.emh}</p>
 <label>${L.pw}</label><input id="sp" type="password" autocomplete="off" style="width:100%"><p><button class="btn" id="sy">${L.sv}</button> <button class="btn sec" id="sf">${L.fu}</button></p>`;
 $("#main .grid").appendChild(d);

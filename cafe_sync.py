@@ -34,6 +34,7 @@ BUCKET = "backups"
 TABLES = {
     "ingredients": ("SELECT id,name,unit,stock,cost,min_stock,spoon,active FROM ingredients", "id", "hash"),
     "products": ("SELECT id,name,category,price,active FROM products", "id", "hash"),
+    "categories": ("SELECT id,name FROM categories", "id", "hash"),
     "recipe": ("SELECT product_id,ingredient_id,qty FROM recipe", None, "hash"),
     "users": ("SELECT id,username,name,role,active FROM users", "id", "hash"),
     "settings": ("SELECT rowid AS id,k,v FROM settings WHERE k IN ('cafe_name','currency','tax_pct')", "id", "hash"),
@@ -92,7 +93,7 @@ def _req(method, url, key, token=None, body=None, extra=None, raw=None):
 
 def _cfg(c):
     g = lambda k, d="": (c.execute("SELECT v FROM settings WHERE k=?", (k,)).fetchone() or [d])[0]
-    return {"url": g("sync_url", DEFAULT_URL).rstrip("/"), "key": g("sync_key", DEFAULT_KEY),
+    return {"url": (g("sync_url") or DEFAULT_URL).rstrip("/"), "key": g("sync_key") or DEFAULT_KEY,
             "email": g("sync_email", DEFAULT_EMAIL).strip(), "pw": g("sync_pw"),
             "cafe": g("cafe_name", "").strip(), "on": g("sync_on", "1") == "1"}
 

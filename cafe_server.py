@@ -453,6 +453,9 @@ MIGRATIONS = [
        CREATE INDEX IF NOT EXISTS ix_moves_ing ON stock_moves(ingredient_id, ts);
        CREATE INDEX IF NOT EXISTS ix_logs_ts ON logs(ts);
        CREATE INDEX IF NOT EXISTS ix_expenses_ts ON expenses(ts);""",
+    # 2 -> 3: named categories, so a category can exist before its first product
+    """CREATE TABLE IF NOT EXISTS categories(id INTEGER PRIMARY KEY, name TEXT UNIQUE);
+       INSERT OR IGNORE INTO categories(name) SELECT DISTINCT category FROM products WHERE TRIM(COALESCE(category,''))<>'';""",
 ]
 
 def migrate(c):
@@ -630,6 +633,251 @@ def api_ingredient_delete(c, u, d):
     c.execute("DELETE FROM recipe WHERE ingredient_id=?", (int(d["id"]),))
     log(c, u["username"], "ingredient_delete", str(d["id"]))
     return {}
+
+# ---------- categories ----------
+def category_names(c):
+    """Every category the owner has, with how many live products use it. Categories that only exist
+    on a product (saved before the table existed, or by an import) are listed too, so nothing hides."""
+    used = {r["category"]: r["n"] for r in c.execute("SELECT category, COUNT(*) n FROM products WHERE active=1 GROUP BY category")}
+    names = [r["name"] for r in c.execute("SELECT name FROM categories")]
+    for n in used:
+        if n and n not in names:
+            names.append(n)
+    return [{"name": n, "products": used.get(n, 0)} for n in sorted(names, key=lambda x: x.lower())]
+
+
+def api_categories(c, u, d):
+    return category_names(c)
+
+
+def api_category_save(c, u, d):
+    """Add a category, or rename one and carry its products with it."""
+    need_admin(u)
+    name = (d.get("name") or "").strip()
+    old = (d.get("old") or "").strip()
+    if not name:
+        raise Err("bad_input")
+    if not old:
+        try:
+            c.execute("INSERT INTO categories(name) VALUES(?)", (name,))
+        except INTEGRITY:
+            raise Err("exists")
+        log(c, u["username"], "category_add", name)
+        return {"name": name}
+    row = c.execute("SELECT id FROM categories WHERE name=?", (old,)).fetchone()
+    if row:
+        try:
+            c.execute("UPDATE categories SET name=? WHERE id=?", (name, row["id"]))
+        except INTEGRITY:
+            raise Err("exists")
+    else:
+        c.execute("INSERT OR IGNORE INTO categories(name) VALUES(?)", (name,))
+    c.execute("UPDATE products SET category=? WHERE category=?", (name, old))
+    log(c, u["username"], "category_rename", "%s -> %s" % (old, name))
+    return {"name": name}
+
+
+def api_category_delete(c, u, d):
+    """Only an empty category can go: deleting one that has products would orphan them."""
+    need_admin(u)
+    name = (d.get("name") or "").strip()
+    n = c.execute("SELECT COUNT(*) FROM products WHERE active=1 AND category=?", (name,)).fetchone()[0]
+    if n:
+        raise Err("category_in_use")
+    c.execute("DELETE FROM categories WHERE name=?", (name,))
+    log(c, u["username"], "category_delete", name)
+    return {"deleted": 1}
+
+
+def api_price_bulk(c, u, d):
+    """One move for a whole category: a percentage or a fixed amount, never below zero."""
+    need_admin(u)
+    cat = (d.get("category") or "").strip()
+    mode = d.get("mode") or "pct"
+    v = num(d.get("value"), 0)
+    if mode not in ("pct", "amt") or not v:
+        raise Err("bad_input")
+    sql = "SELECT id,price FROM products WHERE active=1"
+    args = ()
+    if cat and cat != "*":
+        sql += " AND category=?"
+        args = (cat,)
+    rows = c.execute(sql, args).fetchall()
+    n = 0
+    for r in rows:
+        new = r["price"] * (1 + v / 100.0) if mode == "pct" else r["price"] + v
+        new = max(0.0, round(new, 2))
+        if new != r["price"]:
+            c.execute("UPDATE products SET price=? WHERE id=?", (new, r["id"]))
+            n += 1
+    log(c, u["username"], "price_bulk", "%s %s %s changed=%d of %d" % (cat or "all", mode, v, n, len(rows)))
+    return {"changed": n, "total": len(rows)}
+
+
+# ---------- CSV in and out ----------
+def csv_head(text):
+    """Header row of an uploaded CSV: lowercased, spaces to underscores, blank lines dropped."""
+    text = (text or "").lstrip("\ufeff")
+    rows = [r for r in csv.reader(io.StringIO(text)) if any((x or "").strip() for x in r)]
+    if not rows:
+        return None, []
+    return [h.strip().lower().replace(" ", "_") for h in rows[0]], rows[1:]
+
+
+def _idx(head, name):
+    return head.index(name) if name in head else -1
+
+
+def _cell(row, i):
+    return (row[i] if 0 <= i < len(row) else "").strip()
+
+
+def _on(v):
+    return str(v or "").strip().lower() not in ("0", "no", "false", "off", "لا", "مقفول")
+
+
+def import_products(c, text, apply_):
+    """Rows are matched by name. A name that exists is updated, a new one is added, a name that
+    appears twice in the file is rejected so the last line cannot silently win."""
+    head, rows = csv_head(text)
+    if head is None:
+        raise Err("csv_empty")
+    if _idx(head, "name") < 0 or _idx(head, "price") < 0:
+        raise Err("csv_header")
+    i_name, i_cat, i_price, i_act = (_idx(head, k) for k in ("name", "category", "price", "active"))
+    ok, bad, seen = [], [], set()
+    for n, r in enumerate(rows, start=2):
+        name = _cell(r, i_name)
+        if not name:
+            bad.append({"row": n, "name": "", "why": "no_name"})
+            continue
+        if name.lower() in seen:
+            bad.append({"row": n, "name": name, "why": "dup_in_file"})
+            continue
+        seen.add(name.lower())
+        price = num(_cell(r, i_price), -1)
+        if price < 0:
+            bad.append({"row": n, "name": name, "why": "bad_price"})
+            continue
+        cat = _cell(r, i_cat) or "General"
+        act = 1 if _on(_cell(r, i_act) if i_act >= 0 else "1") else 0
+        ex = c.execute("SELECT id FROM products WHERE lower(name)=?", (name.lower(),)).fetchone()
+        ok.append({"row": n, "name": name, "category": cat, "price": round(price, 2),
+                   "action": "update" if ex else "add"})
+        if apply_:
+            if ex:
+                c.execute("UPDATE products SET name=?,category=?,price=?,active=? WHERE id=?",
+                          (name, cat, price, act, ex["id"]))
+            else:
+                c.execute("INSERT INTO products(name,category,price,active) VALUES(?,?,?,?)",
+                          (name, cat, price, act))
+    return ok, bad
+
+
+def import_ingredients(c, text, apply_):
+    """Rows are matched by name. For an item that already exists only cost, minimum and active are
+    taken: the stock figure in the file is an opening count, not something to overwrite a running
+    balance with. A different unit is rejected rather than silently changing what the numbers mean."""
+    head, rows = csv_head(text)
+    if head is None:
+        raise Err("csv_empty")
+    if _idx(head, "name") < 0 or _idx(head, "unit") < 0:
+        raise Err("csv_header")
+    i_name, i_unit, i_stock, i_min, i_cost, i_act = (_idx(head, k) for k in
+                                                     ("name", "unit", "stock", "min_stock", "cost", "active"))
+    ok, bad, seen = [], [], set()
+    for n, r in enumerate(rows, start=2):
+        name = _cell(r, i_name)
+        if not name:
+            bad.append({"row": n, "name": "", "why": "no_name"})
+            continue
+        if name.lower() in seen:
+            bad.append({"row": n, "name": name, "why": "dup_in_file"})
+            continue
+        seen.add(name.lower())
+        unit = _cell(r, i_unit).lower()
+        if unit not in ("g", "ml", "pcs"):
+            bad.append({"row": n, "name": name, "why": "bad_unit"})
+            continue
+        stock, mins, cost = (num(_cell(r, i_stock), -1), num(_cell(r, i_min), -1), num(_cell(r, i_cost), -1))
+        if min(stock, mins, cost) < 0:
+            bad.append({"row": n, "name": name, "why": "bad_number"})
+            continue
+        act = 1 if _on(_cell(r, i_act) if i_act >= 0 else "1") else 0
+        ex = c.execute("SELECT * FROM ingredients WHERE lower(name)=?", (name.lower(),)).fetchone()
+        if ex:
+            if (ex["unit"] or "") != unit:
+                bad.append({"row": n, "name": name, "why": "unit_differs"})
+                continue
+            ok.append({"row": n, "name": name, "unit": unit, "action": "update"})
+            if apply_:
+                c.execute("UPDATE ingredients SET cost=?,min_stock=?,active=? WHERE id=?", (cost, mins, act, ex["id"]))
+        else:
+            ok.append({"row": n, "name": name, "unit": unit, "action": "add"})
+            if apply_:
+                c.execute("INSERT INTO ingredients(name,unit,cost,min_stock,spoon,stock,active) VALUES(?,?,?,?,0,?,?)",
+                          (name, unit, cost, mins, stock, act))
+    return ok, bad
+
+
+def api_products_import(c, u, d):
+    need_admin(u)
+    apply_ = bool(d.get("apply"))
+    ok, bad = import_products(c, d.get("csv") or "", apply_)
+    if apply_:
+        log(c, u["username"], "products_import", "ok=%d bad=%d" % (len(ok), len(bad)))
+        cafe_sync.touch()
+    return {"ok": ok, "bad": bad, "applied": len(ok) if apply_ else 0}
+
+
+def api_ingredients_import(c, u, d):
+    need_admin(u)
+    apply_ = bool(d.get("apply"))
+    ok, bad = import_ingredients(c, d.get("csv") or "", apply_)
+    if apply_:
+        log(c, u["username"], "ingredients_import", "ok=%d bad=%d" % (len(ok), len(bad)))
+        cafe_sync.touch()
+    return {"ok": ok, "bad": bad, "applied": len(ok) if apply_ else 0}
+
+
+def csv_products(c, template=False):
+    out = io.StringIO(); w = csv.writer(out)
+    w.writerow(["name", "category", "price", "active"])
+    if not template:
+        for p in c.execute("SELECT name,category,price FROM products WHERE active=1 ORDER BY category,name"):
+            w.writerow([p["name"], p["category"], p["price"], 1])
+    return out.getvalue()
+
+
+def csv_ingredients(c, template=False):
+    out = io.StringIO(); w = csv.writer(out)
+    w.writerow(["name", "unit", "stock", "min_stock", "cost", "active"])
+    if not template:
+        for i in c.execute("SELECT name,unit,stock,min_stock,cost FROM ingredients WHERE active=1 ORDER BY name"):
+            w.writerow([i["name"], i["unit"], i["stock"], i["min_stock"], i["cost"], 1])
+    return out.getvalue()
+
+
+def export_report(c, what, q):
+    """Sales (the original export), expenses, or stock movements, for one date range."""
+    a, b = rng(q)
+    out = io.StringIO(); w = csv.writer(out)
+    if what == "expenses":
+        w.writerow(["id", "time", "category", "amount", "note", "user"])
+        for r in c.execute("SELECT * FROM expenses WHERE ts>=? AND ts<? ORDER BY id", (a, b)):
+            w.writerow([r["id"], r["ts"], r["category"], r["amount"], r["note"], r["user"]])
+        return "expenses.csv", out.getvalue()
+    if what == "stock":
+        w.writerow(["id", "time", "item", "unit", "qty", "kind", "cost", "user", "note"])
+        for r in c.execute("SELECT m.*, i.name, i.unit FROM stock_moves m JOIN ingredients i ON i.id=m.ingredient_id "
+                           "WHERE m.ts>=? AND m.ts<? ORDER BY m.id", (a, b)):
+            w.writerow([r["id"], r["ts"], r["name"], r["unit"], r["qty"], r["kind"], r["cost_total"], r["user"], r["note"]])
+        return "stock.csv", out.getvalue()
+    w.writerow(["sale_id", "time", "cashier", "method", "status", "subtotal", "discount", "tax", "total", "cost"])
+    for r in c.execute("SELECT * FROM sales WHERE ts>=? AND ts<? ORDER BY id", (a, b)):
+        w.writerow([r["id"], r["ts"], r["user"], r["method"], r["status"], r["subtotal"], r["discount"], r["tax"], r["total"], r["cogs"]])
+    return "sales.csv", out.getvalue()
+
 
 def api_stock_in(c, u, d):
     """Receive stock. qty already in base units. Cost (total paid) is admin only; weighted average cost is updated."""
@@ -923,7 +1171,10 @@ def api_sync_status(c, u, d):
 
 def api_sync_save(c, u, d):
     need_admin(u)
-    for k, col in (("url", "sync_url"), ("key", "sync_key"), ("email", "sync_email"), ("password", "sync_pw")):
+    for k, col in (("url", "sync_url"), ("key", "sync_key")):
+        if k in d:                                   # an emptied field means "use the built-in default"
+            c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (col, str(d.get(k) or "").strip()))
+    for k, col in (("email", "sync_email"), ("password", "sync_pw")):
         if d.get(k):
             c.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (col, str(d[k]).strip()))
     if "on" in d:
@@ -1356,15 +1607,16 @@ class H(BaseHTTPRequestHandler):
                     data = f.read()
                 _discard(bpath)  # never leave a full copy of the database lying in data/
             return self.send(200, data, "application/octet-stream", {"Content-Disposition": "attachment; filename=cafe-backup-%s.db" % datetime.now().strftime("%Y%m%d-%H%M")})
-        if p.path == "/api/export" and u and u["role"] == "admin":
+        if p.path in ("/api/export", "/api/products.csv", "/api/ingredients.csv") and u and u["role"] == "admin":
             q = {k: v[0] for k, v in parse_qs(p.query).items()}
             with LOCK, tx() as c:
-                a, b = rng(q)
-                out = io.StringIO(); w = csv.writer(out)
-                w.writerow(["sale_id", "time", "cashier", "method", "status", "subtotal", "discount", "tax", "total", "cost"])
-                for r in c.execute("SELECT * FROM sales WHERE ts>=? AND ts<? ORDER BY id", (a, b)):
-                    w.writerow([r["id"], r["ts"], r["user"], r["method"], r["status"], r["subtotal"], r["discount"], r["tax"], r["total"], r["cogs"]])
-            return self.send(200, "\ufeff" + out.getvalue(), "text/csv; charset=utf-8", {"Content-Disposition": "attachment; filename=sales.csv"})
+                if p.path == "/api/products.csv":
+                    name, text = "products.csv", csv_products(c, q.get("template") == "1")
+                elif p.path == "/api/ingredients.csv":
+                    name, text = "ingredients.csv", csv_ingredients(c, q.get("template") == "1")
+                else:
+                    name, text = export_report(c, q.get("what") or "sales", q)
+            return self.send(200, "\ufeff" + text, "text/csv; charset=utf-8", {"Content-Disposition": "attachment; filename=" + name})
         self.send(404, {"error": "not_found"})
 
     def restore(self, raw):
